@@ -1,0 +1,52 @@
+# Tool Contract
+
+Every tool is a stable command surface for an AI agent. The agent must not need to read or write code to use it.
+
+## CLI
+
+```text
+ai-tool <tool> <action> [arguments] [--json]
+```
+
+Current output is always JSON. A future `--json` flag is reserved for compatibility.
+
+## Required properties
+
+- Deterministic arguments and output.
+- No interactive prompts.
+- `--dry-run` for mutations; `--yes` required to execute.
+- Exit code `0` success, `1` runtime error, `2` usage error, `3` not found.
+- Errors to stderr; machine-readable output to stdout.
+- No arbitrary shell execution.
+- No secrets printed or persisted.
+
+## Response shape
+
+Success:
+
+```json
+{"ok":true,"tool":"files.find","count":1,"items":["C:/path/a.md"]}
+```
+
+Failure (stderr is allowed to be human-readable; stdout should stay empty):
+
+```text
+files.find failed: root not found
+```
+
+## Adding a tool
+
+1. Add a crate under `crates/tool-<name>`.
+2. Keep it dependency-light unless justified.
+3. Add tests and at least one end-to-end command example.
+4. Register it in `describe`.
+5. Update README and ROADMAP.
+
+## Naming
+
+```text
+tool: files, download, memory, ocr, desktop, browser
+action: find, stat, start, search, read, click, ...
+```
+
+Actions should be verbs and stable.

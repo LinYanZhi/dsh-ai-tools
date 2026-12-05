@@ -1,0 +1,13 @@
+[package]
+name = "ai-tool"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "ai-tool"
+path = "src/main.rs"
+
+[dependencies]
+ai-tool-core = { path = "../core" }
+ai-tool-files = { path = "../tool-files" }

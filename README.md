@@ -1,0 +1,62 @@
+# dsh-ai-tools
+
+A small, deterministic Rust tool binary for AI agents that should **use tools**, not generate ad-hoc code.
+
+## Why
+
+AI-generated scripts are hard to test, audit and roll back. This repo provides stable CLI tools with:
+
+- JSON-only output
+- stable exit codes
+- explicit arguments
+- dry-run for destructive actions
+- no arbitrary shell execution
+
+The agent chooses and calls tools; the tool performs the operation.
+
+## Status
+
+```text
+MVP: files (find / stat / fingerprint)
+Next: download, memory
+Later: ocr, desktop/UIA, browser, business adapters
+```
+
+This is a **generic public toolbox**. Company-specific business adapters must live in a separate private repository.
+
+## Build
+
+```bash
+cargo build --release
+./target/release/ai-tool --help
+```
+
+## Usage
+
+```bash
+ai-tool describe
+ai-tool files find --root C:\workspace\Code --name ".md" --limit 20
+ai-tool files stat C:\workspace\Code\README.md
+ai-tool files fingerprint C:\workspace\Code\README.md
+```
+
+All commands print one JSON object to stdout.
+
+## Tool contract
+
+See [docs/TOOL-CONTRACT.md](docs/TOOL-CONTRACT.md).
+
+## Roadmap
+
+See [docs/ROADMAP.md](docs/ROADMAP.md).
+
+## Security
+
+- No arbitrary shell execution.
+- Paths are passed explicitly; future tools add allowlisted roots.
+- No credentials in this repository.
+- Company-specific scripts and credentials must not be contributed here.
+
+## License
+
+MIT

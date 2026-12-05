@@ -1,0 +1,55 @@
+//! Shared contracts for ai-tool: tool metadata, JSON escaping, exit codes.
+//! Keep this crate dependency-free so the CLI can build anywhere.
+
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ExitCode {
+    Ok = 0,
+    Usage = 2,
+    NotFound = 3,
+    Error = 1,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct ToolSpec {
+    pub name: &'static str,
+    pub description: &'static str,
+}
+
+pub const FILES: ToolSpec = ToolSpec {
+    name: "files",
+    description: "Find, stat and fingerprint local files.",
+};
+
+pub fn json_escape(input: &str) -> String {
+    let mut out = String::with_capacity(input.len() + 8);
+    for ch in input.chars() {
+        match ch {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            c if (c as u32) < 0x20 => out.push_str(&format!("\\u{:04x}", c as u32)),
+            c => out.push(c),
+        }
+    }
+    out
+}
+
+pub fn json_string(input: &str) -> String {
+    format!("\"{}\"", json_escape(input))
+}
+
+pub fn usage() -> &'static str {
+    "ai-tool 0.1.0\n\
+     \n\
+     Usage:\n\
+       ai-tool describe\n\
+       ai-tool files find --root <dir> --name <substring> [--limit N]\n\
+       ai-tool files stat <path>\n\
+       ai-tool files fingerprint <path>\n\
+     \n\
+     All output is JSON. Errors go to stderr and use non-zero exit codes."
+}
