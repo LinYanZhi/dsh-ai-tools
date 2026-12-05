@@ -135,25 +135,35 @@ fn install(args: &[String]) -> ExitCode {
     let mut pid = 0u32;
     let mut started = false;
     if !no_start {
-        let mut command = Command::new(&installed);
-        command
-            .args([
-                "serve",
-                "--bind",
-                &format!("0.0.0.0:{port}"),
-                "--token-file",
-                &token_file.to_string_lossy(),
-            ])
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null());
+        let spawn = |flags: Option<u32>| -> std::io::Result<std::process::Child> {
+            let mut command = Command::new(&installed);
+            command
+                .args([
+                    "serve",
+                    "--bind",
+                    &format!("0.0.0.0:{port}"),
+                    "--token-file",
+                    &token_file.to_string_lossy(),
+                ])
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null());
+            #[cfg(windows)]
+            if let Some(flags) = flags {
+                use std::os::windows::process::CommandExt;
+                command.creation_flags(flags);
+            }
+            command.spawn()
+        };
+
         #[cfg(windows)]
-        {
-            use std::os::windows::process::CommandExt;
-            // DETACHED_PROCESS (0x8) | CREATE_BREAKAWAY_FROM_JOB (0x01000000)
-            command.creation_flags(0x00000008 | 0x01000000);
-        }
-        match command.spawn() {
+        let child = spawn(Some(0x00000008 | 0x01000000))
+            .or_else(|_| spawn(Some(0x00000008)))
+            .or_else(|_| spawn(None));
+        #[cfg(not(windows))]
+        let child = spawn(None);
+
+        match child {
             Ok(child) => {
                 pid = child.id();
                 started = true;
