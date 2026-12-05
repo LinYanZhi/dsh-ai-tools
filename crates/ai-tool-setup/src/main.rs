@@ -135,7 +135,8 @@ fn install(args: &[String]) -> ExitCode {
     let mut pid = 0u32;
     let mut started = false;
     if !no_start {
-        let child = Command::new(&installed)
+        let mut command = Command::new(&installed);
+        command
             .args([
                 "serve",
                 "--bind",
@@ -145,9 +146,14 @@ fn install(args: &[String]) -> ExitCode {
             ])
             .stdin(Stdio::null())
             .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn();
-        match child {
+            .stderr(Stdio::null());
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            // DETACHED_PROCESS (0x8) | CREATE_BREAKAWAY_FROM_JOB (0x01000000)
+            command.creation_flags(0x00000008 | 0x01000000);
+        }
+        match command.spawn() {
             Ok(child) => {
                 pid = child.id();
                 started = true;
