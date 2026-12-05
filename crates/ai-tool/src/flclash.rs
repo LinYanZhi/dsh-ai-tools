@@ -2,7 +2,6 @@
 
 use serde_json::{json, Value};
 use std::fs;
-use std::io::Read;
 use std::net::TcpStream;
 use std::path::{Path, PathBuf};
 
@@ -54,12 +53,7 @@ fn port_open(port: u16) -> bool {
             .unwrap_or_else(|_| "127.0.0.1:7890".parse().unwrap()),
         std::time::Duration::from_millis(300),
     )
-    .map(|mut s| {
-        let mut buf = [0u8; 1];
-        let _ = s.read(&mut buf);
-        true
-    })
-    .unwrap_or(false)
+    .is_ok()
 }
 
 fn mask_label(profile: &Value) -> String {
