@@ -62,6 +62,13 @@
 - [ ] dsh schedules
 - [ ] native cookie auth fallback for remote homes
 
-## Phase 7 — Business adapters
+## Phase 7 — Proxy
+
+- [ ] `ai-tool proxy status` (WinINET/system proxy, PAC)
+- [ ] browser launch helper with `--no-proxy-server` / bypass
+- [ ] detect inherited sandbox/host proxy before browser automation
+- [ ] never assume proxy is reachable from the target
+
+## Phase 8 — Business adapters
 
 Private repository only. Public repo must stay generic.

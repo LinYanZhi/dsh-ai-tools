@@ -13,6 +13,12 @@ echo.
 echo Result: %LOCALAPPDATA%\ai-tool\install-result.json
 echo Token file: %LOCALAPPDATA%\ai-tool\serve-token.txt
 echo.
+echo ============================================
+echo TOKEN:
+type "%LOCALAPPDATA%\ai-tool\serve-token.txt"
+echo.
+echo ============================================
+echo.
 if exist "%~dp0frpc.exe" if exist "%~dp0frpc.toml" (
   echo Starting public tunnel...
   start "" /b "%~dp0frpc.exe" -c "%~dp0frpc.toml" > "%~dp0frpc.log" 2>&1

@@ -3,6 +3,7 @@ use std::fs;
 use std::io::{Read, Write};
 use std::net::TcpListener;
 use std::path::PathBuf;
+use std::process::Command;
 use std::process::ExitCode as ProcessExit;
 
 use ai_tool_core::{json_string, usage, ExitCode, BROWSER, DESKTOP, DOWNLOAD, FILES, MEMORY, OCR, VERSION};
@@ -20,6 +21,15 @@ fn arg_value(args: &[String], key: &str) -> Option<String> {
         .position(|a| a == key)
         .and_then(|i| args.get(i + 1))
         .cloned()
+}
+
+fn hide_console(command: &mut Command) {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        // CREATE_NO_WINDOW: never flash a console for shell children.
+        command.creation_flags(0x08000000);
+    }
 }
 
 fn print_error(message: &str) -> ProcessExit {
@@ -274,10 +284,10 @@ fn shell_command(args: &[String]) -> ProcessExit {
         eprintln!("shell command is empty");
         return ProcessExit::from(ExitCode::Usage as u8);
     }
-    let output = std::process::Command::new("cmd.exe")
-        .arg("/C")
-        .args(&command)
-        .output();
+    let mut process = Command::new("cmd.exe");
+    process.arg("/C").args(&command);
+    hide_console(&mut process);
+    let output = process.output();
     match output {
         Ok(out) => {
             let value = serde_json::json!({
@@ -550,7 +560,10 @@ fn handle_http(stream: &mut std::net::TcpStream, token: &str, allow_shell: bool)
             };
         }
     };
-    match std::process::Command::new(exe).args(&args).output() {
+    let mut child = Command::new(exe);
+    child.args(&args);
+    hide_console(&mut child);
+    match child.output() {
         Ok(out) => {
             let response = serde_json::json!({
                 "ok": out.status.success(),
