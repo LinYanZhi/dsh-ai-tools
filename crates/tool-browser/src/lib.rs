@@ -3,6 +3,8 @@
 
 use base64::Engine;
 use serde_json::{json, Value};
+use std::time::Duration;
+use tungstenite::stream::MaybeTlsStream;
 use tungstenite::{connect, Message};
 
 #[derive(Debug, Clone)]
@@ -56,6 +58,14 @@ pub fn tab_by_id(port: u16, tab_id: &str) -> Result<Tab, String> {
 
 fn cdp_call(ws_url: &str, method: &str, params: Value) -> Result<Value, String> {
     let (mut socket, _) = connect(ws_url).map_err(|e| format!("CDP connect: {e}"))?;
+    if let MaybeTlsStream::Plain(stream) = socket.get_mut() {
+        stream
+            .set_read_timeout(Some(Duration::from_secs(15)))
+            .map_err(|e| format!("CDP set timeout: {e}"))?;
+        stream
+            .set_write_timeout(Some(Duration::from_secs(15)))
+            .map_err(|e| format!("CDP set timeout: {e}"))?;
+    }
     let id = 1u64;
     let request = json!({"id": id, "method": method, "params": params});
     socket
