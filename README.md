@@ -37,7 +37,10 @@ ai-tool
   shell       显式调用的原生命令
   serve       token 鉴权 + 白名单 HTTP 执行器
   update      SHA-256 校验 + setup 替换 + 重启
+  gui         本地只读控制台（ai-tool-gui）
 ```
+
+`ai-tool-gui` 是独立二进制，读取本地 `events.jsonl`，展示调用、工具和权限状态；P0 只读，不直接执行命令。
 
 特化适配器独立发布，例如：
 

@@ -6,9 +6,11 @@ use std::path::PathBuf;
 use std::process::Command;
 use std::process::ExitCode as ProcessExit;
 
-use ai_tool_core::{json_string, usage, ExitCode, ARCHIVE, BROWSER, DESKTOP, DOWNLOAD, FILES, MEMORY, OCR, VERSION};
 use ai_tool_archive;
 use ai_tool_browser;
+use ai_tool_core::{
+    json_string, usage, ExitCode, ARCHIVE, BROWSER, DESKTOP, DOWNLOAD, FILES, MEMORY, OCR, VERSION,
+};
 use ai_tool_desktop;
 use ai_tool_download;
 use ai_tool_files;
@@ -241,7 +243,9 @@ fn desktop_command(args: &[String]) -> ProcessExit {
             let window = match arg_value(args, "--window") {
                 Some(v) => v,
                 None => {
-                    eprintln!("desktop uia-click requires --window <title> --name <element> [--yes]");
+                    eprintln!(
+                        "desktop uia-click requires --window <title> --name <element> [--yes]"
+                    );
                     return ProcessExit::from(ExitCode::Usage as u8);
                 }
             };
@@ -468,7 +472,12 @@ fn handle_http(stream: &mut std::net::TcpStream, token: &str, allow_shell: bool)
     let header_end;
     loop {
         match stream.read(&mut buf) {
-            Ok(0) => return HttpResponse { status: 400, body: "{\"ok\":false,\"error\":\"empty request\"}".into() },
+            Ok(0) => {
+                return HttpResponse {
+                    status: 400,
+                    body: "{\"ok\":false,\"error\":\"empty request\"}".into(),
+                }
+            }
             Ok(n) => {
                 raw.extend_from_slice(&buf[..n]);
                 if let Some(pos) = find_bytes(&raw, b"\r\n\r\n") {
@@ -476,10 +485,18 @@ fn handle_http(stream: &mut std::net::TcpStream, token: &str, allow_shell: bool)
                     break;
                 }
                 if raw.len() > 64 * 1024 {
-                    return HttpResponse { status: 400, body: "{\"ok\":false,\"error\":\"headers too large\"}".into() };
+                    return HttpResponse {
+                        status: 400,
+                        body: "{\"ok\":false,\"error\":\"headers too large\"}".into(),
+                    };
                 }
             }
-            Err(_) => return HttpResponse { status: 400, body: "{\"ok\":false,\"error\":\"read failed\"}".into() },
+            Err(_) => {
+                return HttpResponse {
+                    status: 400,
+                    body: "{\"ok\":false,\"error\":\"read failed\"}".into(),
+                }
+            }
         }
     }
     let head = String::from_utf8_lossy(&raw[..header_end - 4]).to_string();
@@ -502,7 +519,10 @@ fn handle_http(stream: &mut std::net::TcpStream, token: &str, allow_shell: bool)
         }
     }
     if content_length > 1_048_576 {
-        return HttpResponse { status: 400, body: "{\"ok\":false,\"error\":\"body too large\"}".into() };
+        return HttpResponse {
+            status: 400,
+            body: "{\"ok\":false,\"error\":\"body too large\"}".into(),
+        };
     }
     while raw.len() < header_end + content_length {
         match stream.read(&mut buf) {
@@ -523,10 +543,16 @@ fn handle_http(stream: &mut std::net::TcpStream, token: &str, allow_shell: bool)
         };
     }
     if method != "POST" || path != "/run" {
-        return HttpResponse { status: 404, body: "{\"ok\":false,\"error\":\"not found\"}".into() };
+        return HttpResponse {
+            status: 404,
+            body: "{\"ok\":false,\"error\":\"not found\"}".into(),
+        };
     }
     if auth != format!("Bearer {token}") {
-        return HttpResponse { status: 401, body: "{\"ok\":false,\"error\":\"unauthorized\"}".into() };
+        return HttpResponse {
+            status: 401,
+            body: "{\"ok\":false,\"error\":\"unauthorized\"}".into(),
+        };
     }
     let value: serde_json::Value = match serde_json::from_slice(body) {
         Ok(v) => v,
@@ -549,7 +575,9 @@ fn handle_http(stream: &mut std::net::TcpStream, token: &str, allow_shell: bool)
             };
         }
     };
+    let started = std::time::Instant::now();
     if !serve_allowed(&args, allow_shell) {
+        record_event(&args, started, 2, false, "denied");
         return HttpResponse {
             status: 400,
             body: "{\"ok\":false,\"error\":\"command not allowed\"}".into(),
@@ -558,6 +586,7 @@ fn handle_http(stream: &mut std::net::TcpStream, token: &str, allow_shell: bool)
     let exe = match env::current_exe() {
         Ok(v) => v,
         Err(error) => {
+            record_event(&args, started, 1, false, "current_exe");
             return HttpResponse {
                 status: 500,
                 body: format!("{{\"ok\":false,\"error\":\"current_exe: {error}\"}}"),
@@ -569,18 +598,92 @@ fn handle_http(stream: &mut std::net::TcpStream, token: &str, allow_shell: bool)
     hide_console(&mut child);
     match child.output() {
         Ok(out) => {
+            let code = out.status.code().unwrap_or(-1);
+            record_event(
+                &args,
+                started,
+                code,
+                out.status.success(),
+                if out.status.success() {
+                    ""
+                } else {
+                    "child_failed"
+                },
+            );
             let response = serde_json::json!({
                 "ok": out.status.success(),
-                "code": out.status.code().unwrap_or(-1),
+                "code": code,
                 "stdout": String::from_utf8_lossy(&out.stdout),
                 "stderr": String::from_utf8_lossy(&out.stderr),
             });
-            HttpResponse { status: 200, body: response.to_string() }
+            HttpResponse {
+                status: 200,
+                body: response.to_string(),
+            }
         }
-        Err(error) => HttpResponse {
-            status: 500,
-            body: format!("{{\"ok\":false,\"error\":\"run: {error}\"}}"),
-        },
+        Err(error) => {
+            record_event(&args, started, 1, false, "spawn_failed");
+            HttpResponse {
+                status: 500,
+                body: format!("{{\"ok\":false,\"error\":\"run: {error}\"}}"),
+            }
+        }
+    }
+}
+
+fn record_event(
+    args: &[String],
+    started: std::time::Instant,
+    code: i32,
+    ok: bool,
+    error_class: &str,
+) {
+    let event = ai_tool_events::CallEvent {
+        ts: ai_tool_events::now(),
+        tool: args.first().cloned().unwrap_or_else(|| "unknown".into()),
+        args: args_preview(args),
+        duration_ms: started.elapsed().as_millis().min(u64::MAX as u128) as u64,
+        code,
+        ok,
+        error_class: error_class.to_string(),
+    };
+    let _ = ai_tool_events::record(&event);
+}
+
+fn args_preview(args: &[String]) -> String {
+    let mut out = Vec::new();
+    let mut hide_next = false;
+    for arg in args {
+        if hide_next {
+            out.push("<redacted>".to_string());
+            hide_next = false;
+            continue;
+        }
+        let lower = arg.to_ascii_lowercase();
+        if matches!(
+            lower.as_str(),
+            "--token" | "--password" | "--secret" | "--key"
+        ) {
+            out.push(arg.clone());
+            hide_next = true;
+            continue;
+        }
+        if lower.starts_with("--token=")
+            || lower.starts_with("--password=")
+            || lower.starts_with("--secret=")
+            || lower.starts_with("--key=")
+        {
+            let name = arg.split('=').next().unwrap_or("--secret");
+            out.push(format!("{name}=<redacted>"));
+            continue;
+        }
+        out.push(arg.clone());
+    }
+    let text = out.join(" ");
+    if text.chars().count() > 180 {
+        format!("{}…", text.chars().take(180).collect::<String>())
+    } else {
+        text
     }
 }
 
@@ -596,7 +699,17 @@ fn serve_allowed(args: &[String], allow_shell: bool) -> bool {
     }
     matches!(
         first,
-        "describe" | "files" | "download" | "memory" | "ocr" | "desktop" | "browser" | "dsh" | "update" | "proxy" | "archive"
+        "describe"
+            | "files"
+            | "download"
+            | "memory"
+            | "ocr"
+            | "desktop"
+            | "browser"
+            | "dsh"
+            | "update"
+            | "proxy"
+            | "archive"
     )
 }
 
@@ -684,7 +797,9 @@ fn archive_command(args: &[String]) -> ProcessExit {
             }
         }
         _ => {
-            eprintln!("archive supports: zip --root <dir> --out <zip>, unzip --zip <zip> --out <dir>");
+            eprintln!(
+                "archive supports: zip --root <dir> --out <zip>, unzip --zip <zip> --out <dir>"
+            );
             ProcessExit::from(ExitCode::Usage as u8)
         }
     }
@@ -859,8 +974,7 @@ fn ocr_command(args: &[String]) -> ProcessExit {
                 let endpoint = arg_value(args, "--endpoint")
                     .unwrap_or_else(|| "http://127.0.0.1:8765".to_string());
                 let full = args.iter().any(|v| v == "--full");
-                ai_tool_ocr::read_window(&endpoint, &window, full)
-                    .map(|items| (window, items))
+                ai_tool_ocr::read_window(&endpoint, &window, full).map(|items| (window, items))
             }
             None => {
                 eprintln!("ocr read requires --window <title> or --image <path>");
@@ -958,7 +1072,10 @@ fn memory_command(args: &[String]) -> ProcessExit {
             }
             match store.add(&title, &text, &kind, &scope, &tags) {
                 Ok(record) => {
-                    println!("{{\"ok\":true,\"tool\":\"memory.add\",\"record\":{}}}", memory_json(&record));
+                    println!(
+                        "{{\"ok\":true,\"tool\":\"memory.add\",\"record\":{}}}",
+                        memory_json(&record)
+                    );
                     ProcessExit::SUCCESS
                 }
                 Err(error) => print_error(&format!("memory.add failed: {error}")),
@@ -1017,7 +1134,10 @@ fn memory_command(args: &[String]) -> ProcessExit {
             };
             match store.archive(id) {
                 Ok(()) => {
-                    println!("{{\"ok\":true,\"tool\":\"memory.archive\",\"id\":{}}}", json_string(id));
+                    println!(
+                        "{{\"ok\":true,\"tool\":\"memory.archive\",\"id\":{}}}",
+                        json_string(id)
+                    );
                     ProcessExit::SUCCESS
                 }
                 Err(error) => print_error(&format!("memory.archive failed: {error}")),

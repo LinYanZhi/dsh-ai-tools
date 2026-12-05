@@ -70,6 +70,14 @@
 - [ ] detect inherited sandbox/host proxy before browser automation
 - [ ] never assume proxy is reachable from the target
 
+## Phase 10 — GUI console
+
+- [x] `ai-tool-gui` separate egui binary (P0 read-only)
+- [x] serve call events → `%LOCALAPPDATA%\ai-tool\events.jsonl`
+- [ ] permission toggles with typed confirmation + audit
+- [ ] service restart / update controls
+- [ ] history charts/alerts
+
 ## Phase 9 — Specialized adapters
 
 - [x] `ai-tool-flclash` (separate binary, read-only subscriptions/nodes/status)
