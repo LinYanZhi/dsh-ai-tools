@@ -1,75 +1,121 @@
 # dsh-ai-tools
 
-A small, deterministic Rust tool binary for AI agents that should **use tools**, not generate ad-hoc code.
+面向 AI Agent 的 Windows Rust 工具集：让 AI **调用稳定工具**，而不是每次临时生成脚本。
 
-## Why
+- 仓库：https://github.com/LinYanZhi/dsh-ai-tools
+- 平台：Windows 10/11 x64
+- 许可证：MIT
 
-AI-generated scripts are hard to test, audit and roll back. This repo provides stable CLI tools with:
+## 为什么
 
-- JSON-only output
-- stable exit codes
-- explicit arguments
-- dry-run for destructive actions
-- no arbitrary shell execution
+AI 临时生成的脚本难测试、难审计、难回滚，还容易重复踩坑。
 
-The agent chooses and calls tools; the tool performs the operation.
+这个仓库提供：
 
-## Status
+- JSON 输出
+- 稳定退出码
+- 明确参数
+- 破坏性操作默认 dry-run
+- 可远程调用、可自更新
+- 可测试、可回滚的单文件工具
+
+AI 负责选择工具；工具负责稳定执行。
+
+## 当前工具
 
 ```text
-MVP: files (find / stat / fingerprint / search), download (start / hash), memory (add / search / list / archive), OCR (window / image), desktop (windows / screenshot / focus / uia / uia-click / click), browser (tabs / open / navigate / screenshot / click), archive (zip / unzip), proxy (status)
-
-Specialized adapters are separate binaries, e.g. `ai-tool-flclash`.
-Remote: ai-tool serve (token-authenticated, allowlisted subcommands; `--allow-shell` opt-in)
-Shell: ai-tool shell -- <command...> (raw cmd.exe; use only on disposable/sandbox targets)
-Update: ai-tool update --url <new.exe> --sha256 <hash> (staging + setup replace/restart)
-DSH: ai-tool dsh list / rename (native local RPC, rename dry-run by default)
-Bootstrap: ai-tool-setup plan / preflight / install (sandbox)
+ai-tool
+  files       查找 / 信息 / 指纹 / 内容搜索
+  download    下载 / 校验
+  memory      记忆写入 / 检索 / 归档
+  ocr         窗口 OCR / 图片 OCR
+  desktop     窗口 / 截图 / 聚焦 / UIA / 点击
+  browser     CDP 标签页 / 打开 / 导航 / 截图 / 点击
+  archive     zip / unzip
+  proxy       Windows 系统代理状态
+  dsh         本机 DSH 会话列表 / 改名
+  shell       显式调用的原生命令
+  serve       token 鉴权 + 白名单 HTTP 执行器
+  update      SHA-256 校验 + setup 替换 + 重启
 ```
 
-## Bootstrap
+特化适配器独立发布，例如：
 
-`ai-tool-setup.exe` is a separate, one-time admin installer. See [docs/BOOTSTRAP.md](docs/BOOTSTRAP.md).
+```text
+ai-tool-flclash   FlClash 只读状态 / 订阅 / 节点
+```
 
-It is deliberately visible, allowlisted and uninstallable; it is not a stealth persistence tool.
+通用核心不塞产品特化逻辑。
 
-This is a **generic public toolbox**. Company-specific business adapters must live in a separate private repository.
+## 安装与构建
 
-Policy: [Rust-first](docs/RUST-FIRST.md) and [reusable script registry](docs/JS-REGISTRY.md).
-
-## Build
-
-```bash
+```powershell
 cargo build --release
-./target/release/ai-tool --help
+.\target\release\ai-tool.exe --help
 ```
 
-## Usage
+固定工具链见 `rust-toolchain.toml`。
 
-```bash
-ai-tool describe
-ai-tool files find --root C:\workspace --name ".md" --limit 20
-ai-tool files stat C:\workspace\README.md
-ai-tool files fingerprint C:\workspace\README.md
+## 远程执行
+
+```powershell
+ai-tool serve --port 8766 --allow-shell
 ```
 
-All commands print one JSON object to stdout.
+`serve` 需要 token，并且只放行白名单子命令。`--allow-shell` 是高危选项，只应在可信网络或一次性沙盒里使用。
 
-## Tool contract
+## 自更新
 
-See [docs/TOOL-CONTRACT.md](docs/TOOL-CONTRACT.md).
+```powershell
+ai-tool update --url https://example.com/ai-tool.exe --sha256 <hash>
+```
 
-## Roadmap
+流程：
 
-See [docs/ROADMAP.md](docs/ROADMAP.md).
+```text
+下载到 staging
+校验 SHA-256
+调用 ai-tool-setup 停止旧进程、替换、保留 token、重启
+```
 
-## Security
+## 文档
 
-- No arbitrary shell execution.
-- Paths are passed explicitly; future tools add allowlisted roots.
-- No credentials in this repository.
-- Company-specific scripts and credentials must not be contributed here.
+- [工具契约](docs/TOOL-CONTRACT.md)
+- [路线图](docs/ROADMAP.md)
+- [Rust-first 原则](docs/RUST-FIRST.md)
+- [脚本登记](docs/JS-REGISTRY.md)
+- [安装与更新](docs/BOOTSTRAP.md)
+- [决策记录](docs/decisions/)
+- [安全边界](SECURITY.md)
+- [变更记录](CHANGELOG.md)
 
-## License
+## 安全
 
-MIT
+- 默认不开放任意 shell。
+- 路径显式传入。
+- 仓库不保存 token、订阅链接、公司内网信息。
+- 公司业务适配器放私有仓库。
+
+## 版本与发布
+
+```text
+一个 workspace 版本号
+tag：vX.Y.Z
+GitHub Releases 提供二进制和发布说明
+```
+
+## 贡献
+
+接受外部 PR。提交前请跑：
+
+```powershell
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
+```
+
+PR 描述请包含 Motivation / Changes / Testing / AI Usage。
+
+## English
+
+A small, deterministic Rust toolbox for Windows AI agents. See the Chinese sections above and [docs/TOOL-CONTRACT.md](docs/TOOL-CONTRACT.md) for the contract.
