@@ -79,10 +79,10 @@ function renderKpi() {
   const s = stats();
   const rate = s.calls ? (s.ok * 100 / s.calls).toFixed(1) : "100.0";
   const cards = [
-    ["调用总数", s.calls, "本次会话", "var(--cyan)", sparkline("#62d2ff")],
-    ["成功率", rate + "%", `${s.ok} 成功 / ${s.failed} 失败`, "var(--green)", sparkline("#58d9a4")],
-    ["平均耗时", s.avg + " ms", `峰值 ${s.max} ms`, "var(--amber)", sparkline("#e9b45b")],
-    ["拒绝", s.denied, "权限或白名单", "var(--coral)", sparkline("#f07d7d")],
+    ["调用总数", s.calls, "本次会话", "var(--cyan)", sparkline("#4cc2ff")],
+    ["成功率", rate + "%", `${s.ok} 成功 / ${s.failed} 失败`, "var(--green)", sparkline("#4fd18b")],
+    ["平均耗时", s.avg + " ms", `峰值 ${s.max} ms`, "var(--amber)", sparkline("#f4b446")],
+    ["拒绝", s.denied, "权限或白名单", "var(--coral)", sparkline("#ff6a5c")],
   ];
   $("kpi-grid").innerHTML = cards.map(([label, value, sub, color, line]) =>
     `<div class="kpi" style="--accent:${color}"><div class="label">${label}</div><div class="value">${value}</div><div class="sub">${sub}</div>${line}</div>`
@@ -103,9 +103,9 @@ function renderChart() {
   const area = `${line} L${x(pts.length - 1).toFixed(1)},${h - pad} L${x(0).toFixed(1)},${h - pad} Z`;
   const grid = [0.25, 0.5, 0.75].map((r) => `<line x1="${pad}" x2="${w - pad}" y1="${(h * r).toFixed(0)}" y2="${(h * r).toFixed(0)}" stroke="#1c2531" stroke-width="1"/>`).join("");
   const dots = pts.map((e, i) =>
-    `<circle cx="${x(i).toFixed(1)}" cy="${y(Number(e.duration_ms) || 0).toFixed(1)}" r="2.8" fill="${e.ok ? "#58d9a4" : e.error_class === "denied" ? "#e9b45b" : "#f07d7d"}" stroke="#0f141b" stroke-width="1.5"/>`
+    `<circle cx="${x(i).toFixed(1)}" cy="${y(Number(e.duration_ms) || 0).toFixed(1)}" r="2.8" fill="${e.ok ? "#4fd18b" : e.error_class === "denied" ? "#f4b446" : "#ff6a5c"}" stroke="#0f141b" stroke-width="1.5"/>`
   ).join("");
-  svg.innerHTML = `<defs><linearGradient id="area" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#62d2ff" stop-opacity=".18"/><stop offset="1" stop-color="#62d2ff" stop-opacity="0"/></linearGradient></defs>${grid}<path d="${area}" fill="url(#area)"/><path d="${line}" fill="none" stroke="#62d2ff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>${dots}<text x="${pad}" y="12" fill="#4f5b6c" font-size="9">峰值 ${max} ms</text><text x="${pad}" y="${h - 1}" fill="#4f5b6c" font-size="9">最近 ${pts.length} 次调用</text>`;
+  svg.innerHTML = `<defs><linearGradient id="area" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4cc2ff" stop-opacity=".18"/><stop offset="1" stop-color="#4cc2ff" stop-opacity="0"/></linearGradient></defs>${grid}<path d="${area}" fill="url(#area)"/><path d="${line}" fill="none" stroke="#4cc2ff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>${dots}<text x="${pad}" y="12" fill="#4f5b6c" font-size="9">峰值 ${max} ms</text><text x="${pad}" y="${h - 1}" fill="#4f5b6c" font-size="9">最近 ${pts.length} 次调用</text>`;
 }
 
 function renderHeat() {
@@ -208,6 +208,10 @@ async function refresh() {
 }
 
 document.addEventListener("DOMContentLoaded", () => {
+  const win = () => window.__TAURI__ && window.__TAURI__.window && window.__TAURI__.window.getCurrentWindow ? window.__TAURI__.window.getCurrentWindow() : null;
+  $("win-min").addEventListener("click", () => { const w = win(); if (w) w.minimize(); });
+  $("win-max").addEventListener("click", () => { const w = win(); if (w) w.toggleMaximize(); });
+  $("win-close").addEventListener("click", () => { const w = win(); if (w) w.close(); });
   $("tabs").addEventListener("click", (ev) => {
     const btn = ev.target.closest(".tab");
     if (btn) setTab(btn.dataset.tab);
@@ -228,6 +232,23 @@ document.addEventListener("DOMContentLoaded", () => {
     renderCalls();
   });
   document.querySelectorAll("[data-go]").forEach((b) => b.addEventListener("click", () => setTab(b.dataset.go)));
+  window.addEventListener("keydown", (ev) => {
+    if (ev.ctrlKey && ev.key.toLowerCase() === "f") {
+      ev.preventDefault();
+      setTab("calls");
+      const input = $("filter");
+      if (input) { input.focus(); input.select(); }
+      return;
+    }
+    if (ev.ctrlKey && ["1", "2", "3", "4"].includes(ev.key)) {
+      ev.preventDefault();
+      setTab(["overview", "tools", "calls", "permissions"][Number(ev.key) - 1]);
+      return;
+    }
+    if (ev.key === "Escape" && document.activeElement === $("filter")) {
+      state.filter = ""; $("filter").value = ""; state.selected = null; renderCalls(); $("filter").blur();
+    }
+  });
   setTab("overview");
   refresh();
   setInterval(refresh, 800);

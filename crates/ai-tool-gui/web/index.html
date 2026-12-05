@@ -7,6 +7,15 @@
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
+  <div class="window">
+    <div class="titlebar" data-tauri-drag-region>
+      <div class="titlebar-left" data-tauri-drag-region><span class="tb-dot"></span><span>ai-tool console</span><span class="tb-sub">Windows execution plane</span></div>
+      <div class="titlebar-actions">
+        <button class="tb-btn" id="win-min" title="最小化" aria-label="最小化">—</button>
+        <button class="tb-btn" id="win-max" title="最大化" aria-label="最大化">□</button>
+        <button class="tb-btn close" id="win-close" title="关闭" aria-label="关闭">×</button>
+      </div>
+    </div>
   <div class="app">
     <header class="topbar">
       <div class="brand">
@@ -119,8 +128,9 @@
     </main>
 
     <footer class="statusbar">
-      <span>ai-tool console v0.1.0</span><span class="sep"></span><span id="footer-events">0 事件</span><span class="sep"></span><span class="muted">内存模式 · 关闭即清空</span><span class="right" id="footer-conn">等待 serve…</span>
+      <span>ai-tool console v0.1.0</span><span class="sep"></span><span id="footer-events">0 事件</span><span class="sep"></span><span class="muted">Ctrl+1–4 切页 · Ctrl+F 搜索</span><span class="right" id="footer-conn">等待 serve…</span>
     </footer>
+  </div>
   </div>
   <script src="app.js"></script>
 </body>
