@@ -455,6 +455,64 @@ pub fn uia_window(_title: &str, _limit: usize) -> Result<Vec<UiaItem>, String> {
     Err("desktop uia is only implemented on Windows".into())
 }
 
+#[cfg(windows)]
+pub fn uia_click(title: &str, name: &str, execute: bool) -> Result<UiaItem, String> {
+    use uiautomation::UIAutomation;
+
+    let automation = UIAutomation::new().map_err(|e| format!("UIAutomation::new: {e}"))?;
+    let root = automation
+        .get_root_element()
+        .map_err(|e| format!("get_root_element: {e}"))?;
+    let window = automation
+        .create_matcher()
+        .from(root)
+        .timeout(5_000)
+        .contains_name(title)
+        .find_first()
+        .map_err(|e| format!("window not found or UIA timeout: {e}"))?;
+    let element = automation
+        .create_matcher()
+        .from(window)
+        .timeout(5_000)
+        .contains_name(name)
+        .find_first()
+        .map_err(|e| format!("element not found: {e}"))?;
+    let rect = element.get_bounding_rectangle().ok();
+    let (left, top, width, height) = match rect {
+        Some(r) => (
+            r.get_left(),
+            r.get_top(),
+            r.get_right() - r.get_left(),
+            r.get_bottom() - r.get_top(),
+        ),
+        None => (0, 0, 0, 0),
+    };
+    let item = UiaItem {
+        name: element.get_name().unwrap_or_default(),
+        classname: element.get_classname().unwrap_or_default(),
+        control_type: element
+            .get_control_type()
+            .map(|v| format!("{v:?}"))
+            .unwrap_or_default(),
+        automation_id: element.get_automation_id().unwrap_or_default(),
+        enabled: element.is_enabled().unwrap_or(false),
+        left,
+        top,
+        width,
+        height,
+        depth: 0,
+    };
+    if execute {
+        element.click().map_err(|e| format!("UIA click: {e}"))?;
+    }
+    Ok(item)
+}
+
+#[cfg(not(windows))]
+pub fn uia_click(_title: &str, _name: &str, _execute: bool) -> Result<UiaItem, String> {
+    Err("desktop uia-click is only implemented on Windows".into())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

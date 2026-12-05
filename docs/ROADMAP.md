@@ -37,6 +37,7 @@
 - [x] `desktop screenshot` native GDI capture to PNG
 - [x] `desktop focus` native restore/foreground
 - [x] `desktop uia` native UIA tree snapshot
+- [x] `desktop uia-click` name-based UIA click (dry-run by default)
 - [x] `desktop click` guarded (dry-run by default, `--yes` to execute)
 - [x] text + coordinates output
 - [ ] OCR window backend native (replace sidecar)

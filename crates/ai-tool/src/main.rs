@@ -205,8 +205,39 @@ fn desktop_command(args: &[String]) -> ProcessExit {
                 Err(error) => print_error(&format!("desktop.uia failed: {error}")),
             }
         }
+        "uia-click" => {
+            let window = match arg_value(args, "--window") {
+                Some(v) => v,
+                None => {
+                    eprintln!("desktop uia-click requires --window <title> --name <element> [--yes]");
+                    return ProcessExit::from(ExitCode::Usage as u8);
+                }
+            };
+            let name = match arg_value(args, "--name") {
+                Some(v) => v,
+                None => {
+                    eprintln!("desktop uia-click requires --name <element>");
+                    return ProcessExit::from(ExitCode::Usage as u8);
+                }
+            };
+            let execute = args.iter().any(|v| v == "--yes");
+            match ai_tool_desktop::uia_click(&window, &name, execute) {
+                Ok(i) => {
+                    println!(
+                        "{{\"ok\":true,\"tool\":\"desktop.uia-click\",\"window\":{},\"name\":{},\"control_type\":{},\"automation_id\":{},\"executed\":{}}}",
+                        json_string(&window),
+                        json_string(&i.name),
+                        json_string(&i.control_type),
+                        json_string(&i.automation_id),
+                        execute
+                    );
+                    ProcessExit::SUCCESS
+                }
+                Err(error) => print_error(&format!("desktop.uia-click failed: {error}")),
+            }
+        }
         _ => {
-            eprintln!("desktop supports: windows [--limit N], click --x <n> --y <n> [--yes], screenshot --window <title> --out <path>, focus --window <title>, uia --window <title> [--limit N]");
+            eprintln!("desktop supports: windows [--limit N], click --x <n> --y <n> [--yes], screenshot --window <title> --out <path>, focus --window <title>, uia --window <title> [--limit N], uia-click --window <title> --name <element> [--yes]");
             ProcessExit::from(ExitCode::Usage as u8)
         }
     }
