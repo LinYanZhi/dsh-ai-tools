@@ -17,9 +17,9 @@ The agent chooses and calls tools; the tool performs the operation.
 ## Status
 
 ```text
-MVP: files (find / stat / fingerprint), download (start / hash)
-Next: memory
-Later: ocr, desktop/UIA, browser, business adapters
+MVP: files (find / stat / fingerprint), download (start / hash), memory (add / search / list / archive)
+Next: OCR
+Later: desktop/UIA, browser, business adapters
 ```
 
 This is a **generic public toolbox**. Company-specific business adapters must live in a separate private repository.

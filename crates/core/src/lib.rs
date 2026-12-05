@@ -27,6 +27,11 @@ pub const DOWNLOAD: ToolSpec = ToolSpec {
     description: "Download a URL atomically and verify SHA-256.",
 };
 
+pub const MEMORY: ToolSpec = ToolSpec {
+    name: "memory",
+    description: "Local SQLite memory with tags, search, list and archive.",
+};
+
 pub fn json_escape(input: &str) -> String {
     let mut out = String::with_capacity(input.len() + 8);
     for ch in input.chars() {
@@ -57,6 +62,10 @@ pub fn usage() -> &'static str {
        ai-tool files fingerprint <path>\n\
        ai-tool download start <url> --out <path> [--sha256 <hex>]\n\
        ai-tool download hash <path>\n\
+       ai-tool memory add --title <title> --text-file <path> [--kind memo] [--scope global] [--tags a,b] [--db <path>]\n\
+       ai-tool memory search --query <text> [--aud personal] [--limit N] [--db <path>]\n\
+       ai-tool memory list [--limit N] [--include-archived] [--db <path>]\n\
+       ai-tool memory archive <id> [--db <path>]\n\
      \n\
      All output is JSON. Errors go to stderr and use non-zero exit codes."
 }

@@ -3,9 +3,10 @@ use std::fs;
 use std::path::PathBuf;
 use std::process::ExitCode as ProcessExit;
 
-use ai_tool_core::{json_string, usage, ExitCode, DOWNLOAD, FILES, VERSION};
+use ai_tool_core::{json_string, usage, ExitCode, DOWNLOAD, FILES, MEMORY, VERSION};
 use ai_tool_download;
 use ai_tool_files;
+use ai_tool_memory;
 
 fn arg_value(args: &[String], key: &str) -> Option<String> {
     args.iter()
@@ -29,19 +30,159 @@ fn main() -> ProcessExit {
     match args[0].as_str() {
         "describe" => {
             println!(
-                "{{\"name\":\"ai-tool\",\"version\":{},\"tools\":[{{\"name\":{},\"description\":{}}},{{\"name\":{},\"description\":{}}}]}}",
+                "{{\"name\":\"ai-tool\",\"version\":{},\"tools\":[{{\"name\":{},\"description\":{}}},{{\"name\":{},\"description\":{}}},{{\"name\":{},\"description\":{}}}]}}",
                 json_string(VERSION),
                 json_string(FILES.name),
                 json_string(FILES.description),
                 json_string(DOWNLOAD.name),
-                json_string(DOWNLOAD.description)
+                json_string(DOWNLOAD.description),
+                json_string(MEMORY.name),
+                json_string(MEMORY.description)
             );
             ProcessExit::SUCCESS
         }
         "files" => files_command(&args[1..]),
         "download" => download_command(&args[1..]),
+        "memory" => memory_command(&args[1..]),
         other => {
             eprintln!("unknown tool: {other}");
+            ProcessExit::from(ExitCode::Usage as u8)
+        }
+    }
+}
+
+fn default_db() -> PathBuf {
+    let home = env::var("USERPROFILE")
+        .or_else(|_| env::var("HOME"))
+        .unwrap_or_else(|_| ".".to_string());
+    PathBuf::from(home).join(".ai-tool").join("memory.db")
+}
+
+fn memory_json(record: &ai_tool_memory::MemoryRecord) -> String {
+    let tags: Vec<String> = record.tags.iter().map(|t| json_string(t)).collect();
+    format!(
+        "{{\"id\":{},\"title\":{},\"text\":{},\"kind\":{},\"scope\":{},\"tags\":[{}],\"status\":{},\"created_at\":{},\"updated_at\":{}}}",
+        json_string(&record.id),
+        json_string(&record.title),
+        json_string(&record.text),
+        json_string(&record.kind),
+        json_string(&record.scope),
+        tags.join(","),
+        json_string(&record.status),
+        record.created_at,
+        record.updated_at
+    )
+}
+
+fn memory_command(args: &[String]) -> ProcessExit {
+    let sub = args.first().map(String::as_str).unwrap_or("help");
+    let db = arg_value(args, "--db")
+        .map(PathBuf::from)
+        .unwrap_or_else(default_db);
+    let store = match ai_tool_memory::Store::open(&db) {
+        Ok(v) => v,
+        Err(error) => return print_error(&format!("memory db failed: {error}")),
+    };
+
+    match sub {
+        "add" => {
+            let title = arg_value(args, "--title").unwrap_or_default();
+            let text = match arg_value(args, "--text-file") {
+                Some(path) => match fs::read_to_string(&path) {
+                    Ok(v) => v,
+                    Err(error) => return print_error(&format!("read text-file failed: {error}")),
+                },
+                None => match arg_value(args, "--text") {
+                    Some(v) => v,
+                    None => {
+                        eprintln!("memory add requires --text or --text-file");
+                        return ProcessExit::from(ExitCode::Usage as u8);
+                    }
+                },
+            };
+            let kind = arg_value(args, "--kind").unwrap_or_else(|| "memo".to_string());
+            let scope = arg_value(args, "--scope").unwrap_or_else(|| "global".to_string());
+            let mut tags: Vec<String> = arg_value(args, "--tags")
+                .unwrap_or_default()
+                .split(',')
+                .map(|v| v.trim().to_string())
+                .filter(|v| !v.is_empty())
+                .collect();
+            if let Some(aud) = arg_value(args, "--aud") {
+                let tag = format!("aud:{}", aud);
+                if !tags.iter().any(|v| v == &tag) {
+                    tags.push(tag);
+                }
+            }
+            match store.add(&title, &text, &kind, &scope, &tags) {
+                Ok(record) => {
+                    println!("{{\"ok\":true,\"tool\":\"memory.add\",\"record\":{}}}", memory_json(&record));
+                    ProcessExit::SUCCESS
+                }
+                Err(error) => print_error(&format!("memory.add failed: {error}")),
+            }
+        }
+        "search" => {
+            let query = match arg_value(args, "--query") {
+                Some(v) => v,
+                None => {
+                    eprintln!("memory search requires --query");
+                    return ProcessExit::from(ExitCode::Usage as u8);
+                }
+            };
+            let aud = arg_value(args, "--aud");
+            let limit = arg_value(args, "--limit")
+                .and_then(|v| v.parse::<usize>().ok())
+                .unwrap_or(50);
+            match store.search(&query, aud.as_deref(), limit) {
+                Ok(records) => {
+                    let items: Vec<String> = records.iter().map(memory_json).collect();
+                    println!(
+                        "{{\"ok\":true,\"tool\":\"memory.search\",\"count\":{},\"items\":[{}]}}",
+                        items.len(),
+                        items.join(",")
+                    );
+                    ProcessExit::SUCCESS
+                }
+                Err(error) => print_error(&format!("memory.search failed: {error}")),
+            }
+        }
+        "list" => {
+            let limit = arg_value(args, "--limit")
+                .and_then(|v| v.parse::<usize>().ok())
+                .unwrap_or(50);
+            let include_archived = args.iter().any(|v| v == "--include-archived");
+            match store.list(limit, include_archived) {
+                Ok(records) => {
+                    let items: Vec<String> = records.iter().map(memory_json).collect();
+                    println!(
+                        "{{\"ok\":true,\"tool\":\"memory.list\",\"count\":{},\"items\":[{}]}}",
+                        items.len(),
+                        items.join(",")
+                    );
+                    ProcessExit::SUCCESS
+                }
+                Err(error) => print_error(&format!("memory.list failed: {error}")),
+            }
+        }
+        "archive" => {
+            let id = match args.get(1) {
+                Some(v) => v,
+                None => {
+                    eprintln!("memory archive requires <id>");
+                    return ProcessExit::from(ExitCode::Usage as u8);
+                }
+            };
+            match store.archive(id) {
+                Ok(()) => {
+                    println!("{{\"ok\":true,\"tool\":\"memory.archive\",\"id\":{}}}", json_string(id));
+                    ProcessExit::SUCCESS
+                }
+                Err(error) => print_error(&format!("memory.archive failed: {error}")),
+            }
+        }
+        _ => {
+            eprintln!("memory supports: add, search, list, archive");
             ProcessExit::from(ExitCode::Usage as u8)
         }
     }

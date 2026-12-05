@@ -18,13 +18,16 @@
 - [ ] resumable download
 - [ ] progress events
 
-## Phase 3 — Memory
+## Phase 3 — Memory (current)
 
-- [ ] local SQLite memory store
-- [ ] tags: `aud:*`, `org:*`, `dept:*`, `topic:*`, `sensitivity:*`
-- [ ] search by tag and keyword
+- [x] local SQLite store
+- [x] `memory add`
+- [x] `memory search`
+- [x] `memory list`
+- [x] `memory archive`
+- [x] tags: `aud:*`, `org:*`, `dept:*`, `topic:*`, `sensitivity:*` (stored as strings)
 - [ ] backup/export/import
-- [ ] no plaintext credentials; pointers only
+- [ ] no plaintext credentials enforcement
 
 ## Phase 4 — OCR / Desktop
 
