@@ -13,3 +13,4 @@ ai-tool-core = { path = "../core" }
 ai-tool-files = { path = "../tool-files" }
 ai-tool-download = { path = "../tool-download" }
 ai-tool-memory = { path = "../tool-memory" }
+ai-tool-ocr = { path = "../tool-ocr" }

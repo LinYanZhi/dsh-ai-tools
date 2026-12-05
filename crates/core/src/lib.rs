@@ -32,6 +32,11 @@ pub const MEMORY: ToolSpec = ToolSpec {
     description: "Local SQLite memory with tags, search, list and archive.",
 };
 
+pub const OCR: ToolSpec = ToolSpec {
+    name: "ocr",
+    description: "Read text from a window via the local OCR sidecar.",
+};
+
 pub fn json_escape(input: &str) -> String {
     let mut out = String::with_capacity(input.len() + 8);
     for ch in input.chars() {
@@ -67,6 +72,7 @@ pub fn usage() -> &'static str {
        ai-tool memory search --query <text> [--aud personal] [--limit N] [--db <path>]\n\
        ai-tool memory list [--limit N] [--include-archived] [--db <path>]\n\
        ai-tool memory archive <id> [--db <path>]\n\
+       ai-tool ocr read --window <title> [--endpoint <url>] [--full]\n\
      \n\
      All output is JSON. Errors go to stderr and use non-zero exit codes."
 }

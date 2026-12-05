@@ -3,10 +3,11 @@ use std::fs;
 use std::path::PathBuf;
 use std::process::ExitCode as ProcessExit;
 
-use ai_tool_core::{json_string, usage, ExitCode, DOWNLOAD, FILES, MEMORY, VERSION};
+use ai_tool_core::{json_string, usage, ExitCode, DOWNLOAD, FILES, MEMORY, OCR, VERSION};
 use ai_tool_download;
 use ai_tool_files;
 use ai_tool_memory;
+use ai_tool_ocr;
 
 fn arg_value(args: &[String], key: &str) -> Option<String> {
     args.iter()
@@ -30,24 +31,72 @@ fn main() -> ProcessExit {
     match args[0].as_str() {
         "describe" => {
             println!(
-                "{{\"name\":\"ai-tool\",\"version\":{},\"tools\":[{{\"name\":{},\"description\":{}}},{{\"name\":{},\"description\":{}}},{{\"name\":{},\"description\":{}}}]}}",
+                "{{\"name\":\"ai-tool\",\"version\":{},\"tools\":[{{\"name\":{},\"description\":{}}},{{\"name\":{},\"description\":{}}},{{\"name\":{},\"description\":{}}},{{\"name\":{},\"description\":{}}}]}}",
                 json_string(VERSION),
                 json_string(FILES.name),
                 json_string(FILES.description),
                 json_string(DOWNLOAD.name),
                 json_string(DOWNLOAD.description),
                 json_string(MEMORY.name),
-                json_string(MEMORY.description)
+                json_string(MEMORY.description),
+                json_string(OCR.name),
+                json_string(OCR.description)
             );
             ProcessExit::SUCCESS
         }
         "files" => files_command(&args[1..]),
         "download" => download_command(&args[1..]),
         "memory" => memory_command(&args[1..]),
+        "ocr" => ocr_command(&args[1..]),
         other => {
             eprintln!("unknown tool: {other}");
             ProcessExit::from(ExitCode::Usage as u8)
         }
+    }
+}
+
+fn ocr_command(args: &[String]) -> ProcessExit {
+    let sub = args.first().map(String::as_str).unwrap_or("help");
+    if sub != "read" {
+        eprintln!("ocr supports: read --window <title>");
+        return ProcessExit::from(ExitCode::Usage as u8);
+    }
+    let window = match arg_value(args, "--window") {
+        Some(v) => v,
+        None => {
+            if arg_value(args, "--image").is_some() {
+                eprintln!("ocr image backend is not implemented yet; use --window <title>");
+            } else {
+                eprintln!("ocr read requires --window <title>");
+            }
+            return ProcessExit::from(ExitCode::Usage as u8);
+        }
+    };
+    let endpoint = arg_value(args, "--endpoint")
+        .unwrap_or_else(|| "http://127.0.0.1:8765".to_string());
+    let full = args.iter().any(|v| v == "--full");
+    match ai_tool_ocr::read_window(&endpoint, &window, full) {
+        Ok(items) => {
+            let rows: Vec<String> = items
+                .iter()
+                .map(|i| {
+                    format!(
+                        "{{\"text\":{},\"x\":{},\"y\":{}}}",
+                        json_string(&i.text),
+                        i.x,
+                        i.y
+                    )
+                })
+                .collect();
+            println!(
+                "{{\"ok\":true,\"tool\":\"ocr.read\",\"window\":{},\"count\":{},\"items\":[{}]}}",
+                json_string(&window),
+                rows.len(),
+                rows.join(",")
+            );
+            ProcessExit::SUCCESS
+        }
+        Err(error) => print_error(&format!("ocr.read failed: {error}")),
     }
 }
 
