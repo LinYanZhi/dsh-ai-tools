@@ -7,6 +7,8 @@
 
 `cargo check` works without a linker. A full `cargo build` needs the linker.
 
+The workspace pins `+crt-static` for `x86_64-pc-windows-msvc` in `.cargo/config.toml`, so the resulting exe does not require the VC++ redistributable (`vcruntime140.dll`).
+
 ## Commands
 
 ```bash
