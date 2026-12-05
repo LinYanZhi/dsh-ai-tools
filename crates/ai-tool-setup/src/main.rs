@@ -86,6 +86,17 @@ fn plan() {
     );
 }
 
+fn stop_existing_ai_tool() {
+    let mut command = Command::new("taskkill");
+    command.args(["/F", "/IM", "ai-tool.exe"]);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        command.creation_flags(0x08000000); // CREATE_NO_WINDOW
+    }
+    let _ = command.status();
+}
+
 fn install(args: &[String]) -> ExitCode {
     if !args.iter().any(|v| v == "--yes") {
         eprintln!("install is a mutating action; pass --yes (or double-click start.cmd)");
@@ -121,7 +132,13 @@ fn install(args: &[String]) -> ExitCode {
         return ExitCode::from(1);
     }
     let installed = target.join("ai-tool.exe");
-    if let Err(error) = fs::copy(&source, &installed) {
+    let mut copied = fs::copy(&source, &installed);
+    if copied.is_err() && installed.exists() {
+        stop_existing_ai_tool();
+        std::thread::sleep(std::time::Duration::from_millis(800));
+        copied = fs::copy(&source, &installed);
+    }
+    if let Err(error) = copied {
         eprintln!("copy ai-tool.exe failed: {error}");
         return ExitCode::from(1);
     }
@@ -167,6 +184,7 @@ fn install(args: &[String]) -> ExitCode {
             Ok(child) => {
                 pid = child.id();
                 started = true;
+                let _ = fs::write(target.join("serve.pid"), pid.to_string());
             }
             Err(error) => {
                 eprintln!("start serve failed: {error}");
