@@ -45,13 +45,27 @@ Clicking a row opens the detail below the table.
 - Dangerous capabilities: shell, desktop/browser, update, dsh rename.
 - Read-only notice: switches are deliberately absent in P0.
 
+### 连接
+
+- serve endpoint `127.0.0.1:8766`.
+- Local IP and listen mode.
+- Auth/events mode.
+- Remote entry placeholder (frpc / deployment package).
+- Explicit note that GUI never holds the token.
+
 ### 关于
 
 - Workspace version.
-- Repository URL.
+- Repository URL with an "打开 GitHub" action.
+- MIT license with a "MIT 许可证" action.
 - Runtime: GPUI + GPUI Kit.
 - Toolchain, platform, data mode and license.
 - Design reference: Argus 0.7.0, design tokens only; no AGPL code copied.
+
+### 引导与置顶
+
+- First launch shows a three-step guide (serve, calls, read-only).
+- Header "置顶" toggles Windows `HWND_TOPMOST`; it is a window-level toggle, not a persistence setting.
 
 ## Data source
 
