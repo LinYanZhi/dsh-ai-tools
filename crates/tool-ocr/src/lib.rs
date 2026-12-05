@@ -39,18 +39,26 @@ pub fn read_image(path: &str) -> Result<Vec<OcrItem>, String> {
     use windows::Media::Ocr::OcrEngine;
     use windows::Storage::{FileAccessMode, StorageFile};
 
-    let file = pollster::block_on(StorageFile::GetFileFromPathAsync(&HSTRING::from(path)))
+    let op = StorageFile::GetFileFromPathAsync(&HSTRING::from(path))
         .map_err(|e| format!("open image: {e}"))?;
-    let stream = pollster::block_on(file.OpenAsync(FileAccessMode::Read))
+    let file = pollster::block_on(op).map_err(|e| format!("open image: {e}"))?;
+    let op = file
+        .OpenAsync(FileAccessMode::Read)
         .map_err(|e| format!("open stream: {e}"))?;
-    let decoder = pollster::block_on(BitmapDecoder::CreateAsync(&stream))
+    let stream = pollster::block_on(op).map_err(|e| format!("open stream: {e}"))?;
+    let op = BitmapDecoder::CreateAsync(&stream)
         .map_err(|e| format!("decode image: {e}"))?;
-    let bitmap = pollster::block_on(decoder.GetSoftwareBitmapAsync())
+    let decoder = pollster::block_on(op).map_err(|e| format!("decode image: {e}"))?;
+    let op = decoder
+        .GetSoftwareBitmapAsync()
         .map_err(|e| format!("software bitmap: {e}"))?;
+    let bitmap = pollster::block_on(op).map_err(|e| format!("software bitmap: {e}"))?;
     let engine = OcrEngine::TryCreateFromUserProfileLanguages()
         .map_err(|e| format!("Windows OCR engine unavailable: {e}"))?;
-    let result = pollster::block_on(engine.RecognizeAsync(&bitmap))
+    let op = engine
+        .RecognizeAsync(&bitmap)
         .map_err(|e| format!("OCR recognize: {e}"))?;
+    let result = pollster::block_on(op).map_err(|e| format!("OCR recognize: {e}"))?;
     let lines = result.Lines().map_err(|e| format!("OCR lines: {e}"))?;
     let mut out = Vec::new();
     for i in 0..lines.Size().unwrap_or(0) {
