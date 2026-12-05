@@ -6,7 +6,7 @@ mod proxy;
 
 use std::process::ExitCode;
 
-fn arg(args: &[String], key: &str) -> Option<&str> {
+fn arg<'a>(args: &'a [String], key: &str) -> Option<&'a str> {
     args.iter()
         .position(|v| v == key)
         .and_then(|i| args.get(i + 1))
