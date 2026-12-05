@@ -13,11 +13,11 @@ What it does:
   1. Copies ai-tool.exe to %LOCALAPPDATA%\ai-tool
   2. Generates a local serve token
   3. Starts ai-tool serve on 0.0.0.0:8766
-  4. Starts frpc public tunnel to <public-host>:7014
+  4. Starts frpc public tunnel (see frpc.toml remotePort)
   5. Writes %LOCALAPPDATA%\ai-tool\install-result.json
 
 Public health:
-  http://<public-host>:7014/health
+  http://<public-host>:<remote-port>/health
 
 It does NOT:
   - install a hidden service

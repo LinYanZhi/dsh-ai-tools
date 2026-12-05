@@ -592,7 +592,7 @@ fn serve_allowed(args: &[String], allow_shell: bool) -> bool {
     }
     matches!(
         first,
-        "describe" | "files" | "download" | "memory" | "ocr" | "desktop" | "browser" | "dsh"
+        "describe" | "files" | "download" | "memory" | "ocr" | "desktop" | "browser" | "dsh" | "update"
     )
 }
 

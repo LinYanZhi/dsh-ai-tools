@@ -22,7 +22,7 @@ echo.
 if exist "%~dp0frpc.exe" if exist "%~dp0frpc.toml" (
   echo Starting public tunnel...
   start "" /b "%~dp0frpc.exe" -c "%~dp0frpc.toml" > "%~dp0frpc.log" 2>&1
-  echo Public: http://<public-host>:7014
+  echo Public: see frpc.toml remotePort
 ) else (
   echo No frpc.exe/frpc.toml; local-only mode.
 )

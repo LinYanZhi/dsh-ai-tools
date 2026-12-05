@@ -46,9 +46,9 @@ cargo build --release
 
 ```bash
 ai-tool describe
-ai-tool files find --root C:\workspace\Code --name ".md" --limit 20
-ai-tool files stat C:\workspace\Code\README.md
-ai-tool files fingerprint C:\workspace\Code\README.md
+ai-tool files find --root C:\workspace --name ".md" --limit 20
+ai-tool files stat C:\workspace\README.md
+ai-tool files fingerprint C:\workspace\README.md
 ```
 
 All commands print one JSON object to stdout.
