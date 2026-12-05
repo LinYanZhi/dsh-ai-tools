@@ -225,7 +225,7 @@ pub fn screenshot_window(title: &str, out: &std::path::Path) -> Result<Screensho
         return Err("BitBlt failed".into());
     }
 
-    let mut bmi = BITMAPINFO::default();
+    let mut bmi: BITMAPINFO = unsafe { std::mem::zeroed() };
     bmi.bmiHeader = BITMAPINFOHEADER {
         biSize: size_of::<BITMAPINFOHEADER>() as u32,
         biWidth: width,
