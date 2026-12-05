@@ -18,9 +18,14 @@ The agent chooses and calls tools; the tool performs the operation.
 
 ```text
 MVP: files (find / stat / fingerprint / search), download (start / hash), memory (add / search / list / archive), OCR (window / image), desktop (windows / screenshot / focus / uia / uia-click / click), browser (tabs / open / navigate / screenshot / click)
-Next: OCR
-Later: desktop/UIA, browser, business adapters
+Bootstrap: ai-tool-setup plan / preflight (install not implemented)
 ```
+
+## Bootstrap
+
+`ai-tool-setup.exe` is a separate, one-time admin installer. See [docs/BOOTSTRAP.md](docs/BOOTSTRAP.md).
+
+It is deliberately visible, allowlisted and uninstallable; it is not a stealth persistence tool.
 
 This is a **generic public toolbox**. Company-specific business adapters must live in a separate private repository.
 

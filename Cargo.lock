@@ -90,6 +90,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "ai-tool-setup"
+version = "0.1.0"
+dependencies = [
+ "windows-sys 0.59.0",
+]
+
+[[package]]
 name = "base64"
 version = "0.22.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
