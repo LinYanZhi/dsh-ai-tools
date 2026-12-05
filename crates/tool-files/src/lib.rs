@@ -36,6 +36,11 @@ pub fn find(root: &Path, needle: &str, limit: usize) -> io::Result<Vec<PathBuf>>
                 continue;
             }
             if meta.is_dir() {
+                if let Some(name) = path.file_name().and_then(|v| v.to_str()) {
+                    if should_skip_dir(name) {
+                        continue;
+                    }
+                }
                 stack.push(path);
                 continue;
             }
@@ -112,6 +117,13 @@ pub fn normalize(path: &Path) -> String {
     path.to_string_lossy().replace('\\', "/")
 }
 
+fn should_skip_dir(name: &str) -> bool {
+    matches!(
+        name,
+        ".git" | "target" | "node_modules" | ".venv" | "venv" | "dist" | "build"
+    )
+}
+
 #[derive(Debug, Clone)]
 pub struct TextMatch {
     pub path: PathBuf,
@@ -149,6 +161,11 @@ pub fn search_text(root: &Path, needle: &str, limit: usize) -> io::Result<Vec<Te
                 continue;
             }
             if meta.is_dir() {
+                if let Some(name) = path.file_name().and_then(|v| v.to_str()) {
+                    if should_skip_dir(name) {
+                        continue;
+                    }
+                }
                 stack.push(path);
                 continue;
             }
@@ -237,6 +254,9 @@ mod tests {
         let dir = temp_dir("search");
         let p = dir.join("note.md");
         fs::write(&p, b"hello\nfind me here\nbye").unwrap();
+        let git = dir.join(".git");
+        fs::create_dir_all(&git).unwrap();
+        fs::write(git.join("junk.txt"), b"find me in git").unwrap();
         let hits = search_text(&dir, "find me", 10).unwrap();
         assert_eq!(hits.len(), 1);
         assert_eq!(hits[0].line, 2);
