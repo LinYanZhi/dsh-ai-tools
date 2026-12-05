@@ -193,6 +193,134 @@ impl Console {
         }
     }
 
+    fn titlebar(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .h(px(34.))
+            .flex_shrink_0()
+            .flex()
+            .items_center()
+            .bg(rgb(HEADER))
+            .border_b_1()
+            .border_color(rgb(0x252525))
+            .child(
+                div()
+                    .h_full()
+                    .flex_1()
+                    .min_w(px(0.))
+                    .window_control_area(WindowControlArea::Drag)
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .px(px(10.))
+                    .child(
+                        div()
+                            .size(px(18.))
+                            .rounded(px(5.))
+                            .bg(rgb(ACCENT))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .text_size(px(9.))
+                            .text_color(rgb(0x06202c))
+                            .font_weight(FontWeight::BOLD)
+                            .child("ai"),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(12.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child("ai-tool"),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(9.))
+                            .text_color(rgb(DIM))
+                            .child("CONSOLE"),
+                    ),
+            )
+            .child(
+                div()
+                    .id("pin")
+                    .w(px(46.))
+                    .h_full()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .cursor_pointer()
+                    .when(self.pinned, |el| el.bg(rgb(0x2d3a44)))
+                    .hover(|style| style.bg(rgb(0x2b2b2b)))
+                    .on_click(cx.listener(|this, _event, window, cx| {
+                        this.pinned = !this.pinned;
+                        set_topmost(window, this.pinned);
+                        cx.notify();
+                    }))
+                    .child(
+                        div()
+                            .text_size(px(14.))
+                            .text_color(if self.pinned { rgb(ACCENT) } else { rgb(MUTED) })
+                            .child("📌"),
+                    ),
+            )
+            .child(caption_button(WindowControlArea::Min, "—", false))
+            .child(caption_button(WindowControlArea::Max, "□", false))
+            .child(caption_button(WindowControlArea::Close, "×", true))
+    }
+
+    fn page_tab(
+        &self,
+        index: usize,
+        label: &'static str,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        let active = self.tab == index;
+        div()
+            .id(("page-tab", index))
+            .h_full()
+            .px(px(13.))
+            .flex()
+            .items_center()
+            .cursor_pointer()
+            .text_size(px(12.))
+            .text_color(if active { rgb(INK) } else { rgb(MUTED) })
+            .border_b_2()
+            .border_color(if active { rgb(ACCENT) } else { rgb(0x1f1f1f) })
+            .hover(|style| style.text_color(rgb(INK)))
+            .on_click(cx.listener(move |this, _, _, cx| {
+                this.tab = index;
+                cx.notify();
+            }))
+            .child(label)
+    }
+
+    fn pagebar(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .h(px(42.))
+            .flex_shrink_0()
+            .flex()
+            .items_center()
+            .px(px(12.))
+            .border_b_1()
+            .border_color(rgb(0x2d2d2d))
+            .bg(rgb(HEADER))
+            .child(self.page_tab(0, "概览", cx))
+            .child(self.page_tab(1, "功能", cx))
+            .child(self.page_tab(2, "调用", cx))
+            .child(self.page_tab(3, "连接", cx))
+            .child(self.page_tab(4, "权限", cx))
+            .child(self.page_tab(5, "关于", cx))
+            .child(div().flex_1())
+            .child(
+                div()
+                    .text_size(px(10.))
+                    .text_color(rgb(DIM))
+                    .child(if self.online {
+                        "● serve 在线"
+                    } else {
+                        "● serve 离线"
+                    }),
+            )
+    }
+
     fn card(
         &self,
         label: &'static str,
@@ -223,196 +351,6 @@ impl Console {
                     .text_size(px(10.5))
                     .text_color(rgb(DIM))
                     .child(sub),
-            )
-    }
-
-    fn nav_item(
-        &self,
-        index: usize,
-        label: &'static str,
-        cx: &mut Context<Self>,
-    ) -> impl IntoElement {
-        let active = self.tab == index;
-        div()
-            .id(("nav", index))
-            .h(px(38.))
-            .mx(px(8.))
-            .px(px(10.))
-            .flex()
-            .items_center()
-            .gap(px(9.))
-            .rounded(px(7.))
-            .cursor_pointer()
-            .text_size(px(12.5))
-            .text_color(if active { rgb(INK) } else { rgb(MUTED) })
-            .when(active, |el| el.bg(rgb(0x2d2d2d)))
-            .hover(|style| style.bg(rgb(0x282828)))
-            .on_click(cx.listener(move |this, _, _, cx| {
-                this.tab = index;
-                cx.notify();
-            }))
-            .child(
-                div()
-                    .w(px(3.))
-                    .h(px(15.))
-                    .rounded(px(2.))
-                    .bg(rgb(if active { ACCENT } else { 0x1b1b1b })),
-            )
-            .child(label)
-    }
-
-    fn sidebar(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        div()
-            .w(px(188.))
-            .h_full()
-            .flex()
-            .flex_col()
-            .bg(rgb(0x1b1b1b))
-            .border_r_1()
-            .border_color(rgb(0x2d2d2d))
-            .child(
-                div()
-                    .h(px(58.))
-                    .px(px(14.))
-                    .flex()
-                    .items_center()
-                    .gap(px(9.))
-                    .child(
-                        div()
-                            .size(px(28.))
-                            .rounded(px(8.))
-                            .bg(rgb(ACCENT))
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .text_color(rgb(0x06202c))
-                            .font_weight(FontWeight::BOLD)
-                            .child("ai"),
-                    )
-                    .child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .child(
-                                div()
-                                    .text_size(px(15.))
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .child("ai-tool"),
-                            )
-                            .child(
-                                div()
-                                    .text_size(px(9.))
-                                    .text_color(rgb(DIM))
-                                    .child("CONSOLE"),
-                            ),
-                    ),
-            )
-            .child(
-                div()
-                    .mt(px(8.))
-                    .flex()
-                    .flex_col()
-                    .gap(px(2.))
-                    .child(self.nav_item(0, "概览", cx))
-                    .child(self.nav_item(1, "功能", cx))
-                    .child(self.nav_item(2, "调用", cx))
-                    .child(self.nav_item(3, "连接", cx))
-                    .child(self.nav_item(4, "权限", cx))
-                    .child(self.nav_item(5, "关于", cx)),
-            )
-            .child(div().flex_1())
-            .child(
-                div()
-                    .p(px(14.))
-                    .border_t_1()
-                    .border_color(rgb(0x2d2d2d))
-                    .child(
-                        div()
-                            .text_size(px(9.))
-                            .text_color(rgb(DIM))
-                            .child("MEMORY ONLY")
-                            .child(
-                                div()
-                                    .mt(px(4.))
-                                    .text_size(px(9.5))
-                                    .text_color(rgb(DIM))
-                                    .child("v0.1.0 · GPUI"),
-                            )
-                            .child(
-                                div()
-                                    .mt(px(2.))
-                                    .text_size(px(9.5))
-                                    .text_color(if self.online { rgb(GREEN) } else { rgb(CORAL) })
-                                    .child(if self.online {
-                                        "● serve 在线"
-                                    } else {
-                                        "● serve 离线"
-                                    }),
-                            ),
-                    ),
-            )
-    }
-
-    fn topbar(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        div()
-            .h(px(48.))
-            .flex()
-            .items_center()
-            .px(px(20.))
-            .border_b_1()
-            .border_color(rgb(0x2d2d2d))
-            .bg(rgb(HEADER))
-            .child(
-                div()
-                    .text_size(px(12.))
-                    .text_color(rgb(MUTED))
-                    .child("本机执行面 · 只读观察"),
-            )
-            .child(div().flex_1())
-            .child(
-                div()
-                    .text_size(px(10.))
-                    .text_color(rgb(DIM))
-                    .border_1()
-                    .border_color(rgb(0x3a3a3a))
-                    .rounded(px(20.))
-                    .px(px(8.))
-                    .py(px(3.))
-                    .child("MEMORY ONLY"),
-            )
-            .child(div().w(px(12.)))
-            .child(
-                div()
-                    .text_size(px(11.))
-                    .text_color(if self.online { rgb(GREEN) } else { rgb(CORAL) })
-                    .child(if self.online {
-                        "● serve 在线"
-                    } else {
-                        "● serve 离线"
-                    }),
-            )
-            .child(div().w(px(12.)))
-            .child(
-                div()
-                    .id("pin")
-                    .cursor_pointer()
-                    .text_size(px(10.5))
-                    .text_color(if self.pinned { rgb(ACCENT) } else { rgb(MUTED) })
-                    .border_1()
-                    .border_color(if self.pinned {
-                        rgb(0x3a6b82)
-                    } else {
-                        rgb(0x3a3a3a)
-                    })
-                    .rounded(px(6.))
-                    .px(px(8.))
-                    .py(px(3.))
-                    .on_click(cx.listener(|this, _event, window, cx| {
-                        this.pinned = !this.pinned;
-                        set_topmost(window, this.pinned);
-                        cx.notify();
-                    }))
-                    .child(if self.pinned { "已置顶" } else { "置顶" }),
             )
     }
 
@@ -1194,19 +1132,13 @@ impl Render for Console {
         let mut root = div()
             .size_full()
             .flex()
+            .flex_col()
             .bg(rgb(BG))
             .text_color(rgb(INK))
             .font_family("Segoe UI Variable Text")
-            .child(self.sidebar(cx))
-            .child(
-                div()
-                    .flex_1()
-                    .min_w(px(0.))
-                    .flex()
-                    .flex_col()
-                    .child(self.topbar(cx))
-                    .child(div().flex_1().p(px(20.)).child(page)),
-            );
+            .child(self.titlebar(cx))
+            .child(self.pagebar(cx))
+            .child(div().flex_1().p(px(20.)).child(page));
         if self.show_guide {
             root = root.child(self.guide(cx));
         }
@@ -1220,6 +1152,29 @@ fn display_time(ts: &str) -> String {
     } else {
         ts.to_string()
     }
+}
+
+fn caption_button(area: WindowControlArea, glyph: &'static str, danger: bool) -> impl IntoElement {
+    div()
+        .w(px(46.))
+        .h_full()
+        .flex()
+        .items_center()
+        .justify_center()
+        .window_control_area(area)
+        .hover(move |style| {
+            if danger {
+                style.bg(rgb(0xc42b1c))
+            } else {
+                style.bg(rgb(0x2b2b2b))
+            }
+        })
+        .child(
+            div()
+                .text_size(px(12.))
+                .text_color(if danger { rgb(0xffffff) } else { rgb(MUTED) })
+                .child(glyph),
+        )
 }
 
 fn link_button(label: &'static str, url: &'static str) -> impl IntoElement {
@@ -1328,13 +1283,16 @@ fn main() {
         let (handle, _) = gpui_kit::open_window(
             WindowOptions {
                 titlebar: Some(TitlebarOptions {
-                    title: Some("ai-tool console".into()),
+                    title: None,
+                    appears_transparent: true,
                     ..Default::default()
                 }),
+                app_owns_titlebar_drag: true,
                 ..Default::default()
             },
             cx,
             |window, cx| {
+                window.set_window_title("ai-tool console");
                 window.activate_window();
                 cx.new(Console::new)
             },

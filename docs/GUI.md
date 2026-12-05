@@ -4,7 +4,11 @@ Native GPUI console. Read-only P0; it never executes a command itself.
 
 ## Pages and data
 
-Left navigation: 概览 / 功能 / 调用 / 连接 / 权限 / 关于.
+Top navigation: 概览 / 功能 / 调用 / 连接 / 权限 / 关于.
+
+The window uses a custom dark title row: product mark on the left, pin
+control next to the native minimize / maximize / close buttons on the right.
+Pinning calls `SetWindowPos(HWND_TOPMOST)` on the real Win32 HWND.
 
 ### 概览
 
