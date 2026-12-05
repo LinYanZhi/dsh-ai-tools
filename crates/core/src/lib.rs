@@ -39,7 +39,7 @@ pub const OCR: ToolSpec = ToolSpec {
 
 pub const DESKTOP: ToolSpec = ToolSpec {
     name: "desktop",
-    description: "Native Windows windows, focus, screenshot and guarded click.",
+    description: "Native Windows windows, focus, screenshot, UIA and guarded click.",
 };
 
 pub fn json_escape(input: &str) -> String {
@@ -82,6 +82,7 @@ pub fn usage() -> &'static str {
        ai-tool desktop click --x <n> --y <n> [--yes]\n\
        ai-tool desktop screenshot --window <title> --out <path>\n\
        ai-tool desktop focus --window <title>\n\
+       ai-tool desktop uia --window <title> [--limit N]\n\
      \n\
      All output is JSON. Errors go to stderr and use non-zero exit codes."
 }

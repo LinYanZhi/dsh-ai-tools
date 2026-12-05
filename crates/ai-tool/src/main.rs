@@ -162,8 +162,51 @@ fn desktop_command(args: &[String]) -> ProcessExit {
                 Err(error) => print_error(&format!("desktop.focus failed: {error}")),
             }
         }
+        "uia" => {
+            let window = match arg_value(args, "--window") {
+                Some(v) => v,
+                None => {
+                    eprintln!("desktop uia requires --window <title> [--limit N]");
+                    return ProcessExit::from(ExitCode::Usage as u8);
+                }
+            };
+            let limit = arg_value(args, "--limit")
+                .and_then(|v| v.parse::<usize>().ok())
+                .unwrap_or(100)
+                .min(1000);
+            match ai_tool_desktop::uia_window(&window, limit) {
+                Ok(items) => {
+                    let rows: Vec<String> = items
+                        .iter()
+                        .map(|i| {
+                            format!(
+                                "{{\"name\":{},\"classname\":{},\"control_type\":{},\"automation_id\":{},\"enabled\":{},\"left\":{},\"top\":{},\"width\":{},\"height\":{},\"depth\":{}}}",
+                                json_string(&i.name),
+                                json_string(&i.classname),
+                                json_string(&i.control_type),
+                                json_string(&i.automation_id),
+                                i.enabled,
+                                i.left,
+                                i.top,
+                                i.width,
+                                i.height,
+                                i.depth
+                            )
+                        })
+                        .collect();
+                    println!(
+                        "{{\"ok\":true,\"tool\":\"desktop.uia\",\"window\":{},\"count\":{},\"items\":[{}]}}",
+                        json_string(&window),
+                        rows.len(),
+                        rows.join(",")
+                    );
+                    ProcessExit::SUCCESS
+                }
+                Err(error) => print_error(&format!("desktop.uia failed: {error}")),
+            }
+        }
         _ => {
-            eprintln!("desktop supports: windows [--limit N], click --x <n> --y <n> [--yes], screenshot --window <title> --out <path>, focus --window <title>");
+            eprintln!("desktop supports: windows [--limit N], click --x <n> --y <n> [--yes], screenshot --window <title> --out <path>, focus --window <title>, uia --window <title> [--limit N]");
             ProcessExit::from(ExitCode::Usage as u8)
         }
     }

@@ -358,6 +358,98 @@ pub fn focus_window(_title: &str) -> Result<(), String> {
     Err("desktop focus is only implemented on Windows".into())
 }
 
+#[derive(Debug, Clone)]
+pub struct UiaItem {
+    pub name: String,
+    pub classname: String,
+    pub control_type: String,
+    pub automation_id: String,
+    pub enabled: bool,
+    pub left: i32,
+    pub top: i32,
+    pub width: i32,
+    pub height: i32,
+    pub depth: usize,
+}
+
+#[cfg(windows)]
+pub fn uia_window(title: &str, limit: usize) -> Result<Vec<UiaItem>, String> {
+    use uiautomation::UIAutomation;
+
+    let automation = UIAutomation::new().map_err(|e| format!("UIAutomation::new: {e}"))?;
+    let root = automation
+        .get_root_element()
+        .map_err(|e| format!("get_root_element: {e}"))?;
+    let window = automation
+        .create_matcher()
+        .from(root)
+        .timeout(5_000)
+        .contains_name(title)
+        .find_first()
+        .map_err(|e| format!("window not found or UIA timeout: {e}"))?;
+    let walker = automation
+        .get_control_view_walker()
+        .map_err(|e| format!("get_control_view_walker: {e}"))?;
+
+    let mut out = Vec::new();
+    let mut stack = vec![(window, 0usize)];
+    while let Some((element, depth)) = stack.pop() {
+        if out.len() >= limit {
+            break;
+        }
+        if depth > 8 {
+            continue;
+        }
+        let name = element.get_name().unwrap_or_default();
+        let classname = element.get_classname().unwrap_or_default();
+        let control_type = element
+            .get_control_type()
+            .map(|v| format!("{v:?}"))
+            .unwrap_or_default();
+        let automation_id = element.get_automation_id().unwrap_or_default();
+        let enabled = element.is_enabled().unwrap_or(false);
+        let rect = element.get_bounding_rectangle().ok();
+        let (left, top, width, height) = match rect {
+            Some(r) => (r.left, r.top, r.right - r.left, r.bottom - r.top),
+            None => (0, 0, 0, 0),
+        };
+        if !name.is_empty() || !classname.is_empty() || !automation_id.is_empty() {
+            out.push(UiaItem {
+                name,
+                classname,
+                control_type,
+                automation_id,
+                enabled,
+                left,
+                top,
+                width,
+                height,
+                depth,
+            });
+        }
+        if let Ok(child) = walker.get_first_child(&element) {
+            let mut children = Vec::new();
+            let mut current = child;
+            loop {
+                children.push(current.clone());
+                match walker.get_next_sibling(&current) {
+                    Ok(next) => current = next,
+                    Err(_) => break,
+                }
+            }
+            for child in children.into_iter().rev() {
+                stack.push((child, depth + 1));
+            }
+        }
+    }
+    Ok(out)
+}
+
+#[cfg(not(windows))]
+pub fn uia_window(_title: &str, _limit: usize) -> Result<Vec<UiaItem>, String> {
+    Err("desktop uia is only implemented on Windows".into())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
