@@ -410,7 +410,12 @@ pub fn uia_window(title: &str, limit: usize) -> Result<Vec<UiaItem>, String> {
         let enabled = element.is_enabled().unwrap_or(false);
         let rect = element.get_bounding_rectangle().ok();
         let (left, top, width, height) = match rect {
-            Some(r) => (r.left, r.top, r.right - r.left, r.bottom - r.top),
+            Some(r) => (
+                r.get_left(),
+                r.get_top(),
+                r.get_right() - r.get_left(),
+                r.get_bottom() - r.get_top(),
+            ),
             None => (0, 0, 0, 0),
         };
         if !name.is_empty() || !classname.is_empty() || !automation_id.is_empty() {
