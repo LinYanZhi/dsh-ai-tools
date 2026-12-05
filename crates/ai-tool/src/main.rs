@@ -303,8 +303,99 @@ fn browser_command(args: &[String]) -> ProcessExit {
                 Err(error) => print_error(&format!("browser.open failed: {error}")),
             }
         }
+        "navigate" => {
+            let tab = match arg_value(args, "--tab") {
+                Some(v) => v,
+                None => {
+                    eprintln!("browser navigate requires --tab <id> --url <url>");
+                    return ProcessExit::from(ExitCode::Usage as u8);
+                }
+            };
+            let url = match arg_value(args, "--url") {
+                Some(v) => v,
+                None => {
+                    eprintln!("browser navigate requires --url <url>");
+                    return ProcessExit::from(ExitCode::Usage as u8);
+                }
+            };
+            match ai_tool_browser::navigate(port, &tab, &url) {
+                Ok(frame) => {
+                    println!(
+                        "{{\"ok\":true,\"tool\":\"browser.navigate\",\"port\":{},\"tab\":{},\"url\":{},\"frame\":{}}}",
+                        port,
+                        json_string(&tab),
+                        json_string(&url),
+                        json_string(&frame)
+                    );
+                    ProcessExit::SUCCESS
+                }
+                Err(error) => print_error(&format!("browser.navigate failed: {error}")),
+            }
+        }
+        "screenshot" => {
+            let tab = match arg_value(args, "--tab") {
+                Some(v) => v,
+                None => {
+                    eprintln!("browser screenshot requires --tab <id> --out <path>");
+                    return ProcessExit::from(ExitCode::Usage as u8);
+                }
+            };
+            let out = match arg_value(args, "--out") {
+                Some(v) => PathBuf::from(v),
+                None => {
+                    eprintln!("browser screenshot requires --out <path>");
+                    return ProcessExit::from(ExitCode::Usage as u8);
+                }
+            };
+            match ai_tool_browser::screenshot(port, &tab, &out) {
+                Ok(bytes) => {
+                    println!(
+                        "{{\"ok\":true,\"tool\":\"browser.screenshot\",\"port\":{},\"tab\":{},\"path\":{},\"bytes\":{}}}",
+                        port,
+                        json_string(&tab),
+                        json_string(&ai_tool_files::normalize(&out)),
+                        bytes
+                    );
+                    ProcessExit::SUCCESS
+                }
+                Err(error) => print_error(&format!("browser.screenshot failed: {error}")),
+            }
+        }
+        "click" => {
+            let tab = match arg_value(args, "--tab") {
+                Some(v) => v,
+                None => {
+                    eprintln!("browser click requires --tab <id> --x <n> --y <n> [--yes]");
+                    return ProcessExit::from(ExitCode::Usage as u8);
+                }
+            };
+            let x = arg_value(args, "--x").and_then(|v| v.parse::<f64>().ok());
+            let y = arg_value(args, "--y").and_then(|v| v.parse::<f64>().ok());
+            let (x, y) = match (x, y) {
+                (Some(x), Some(y)) => (x, y),
+                _ => {
+                    eprintln!("browser click requires --x <n> --y <n>");
+                    return ProcessExit::from(ExitCode::Usage as u8);
+                }
+            };
+            let execute = args.iter().any(|v| v == "--yes");
+            match ai_tool_browser::click(port, &tab, x, y, execute) {
+                Ok(()) => {
+                    println!(
+                        "{{\"ok\":true,\"tool\":\"browser.click\",\"port\":{},\"tab\":{},\"x\":{},\"y\":{},\"executed\":{}}}",
+                        port,
+                        json_string(&tab),
+                        x,
+                        y,
+                        execute
+                    );
+                    ProcessExit::SUCCESS
+                }
+                Err(error) => print_error(&format!("browser.click failed: {error}")),
+            }
+        }
         _ => {
-            eprintln!("browser supports: tabs --port <n>, open --port <n> --url <url>");
+            eprintln!("browser supports: tabs, open, navigate, screenshot, click");
             ProcessExit::from(ExitCode::Usage as u8)
         }
     }

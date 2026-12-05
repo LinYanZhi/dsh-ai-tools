@@ -44,7 +44,7 @@ pub const DESKTOP: ToolSpec = ToolSpec {
 
 pub const BROWSER: ToolSpec = ToolSpec {
     name: "browser",
-    description: "Minimal CDP tab listing and new-tab opening.",
+    description: "CDP tabs, open, navigate, screenshot and guarded click.",
 };
 
 pub fn json_escape(input: &str) -> String {
@@ -92,6 +92,9 @@ pub fn usage() -> &'static str {
        ai-tool desktop uia-click --window <title> --name <element> [--yes]\n\
        ai-tool browser tabs --port <n>\n\
        ai-tool browser open --port <n> --url <url>\n\
+       ai-tool browser navigate --port <n> --tab <id> --url <url>\n\
+       ai-tool browser screenshot --port <n> --tab <id> --out <path>\n\
+       ai-tool browser click --port <n> --tab <id> --x <n> --y <n> [--yes]\n\
      \n\
      All output is JSON. Errors go to stderr and use non-zero exit codes."
 }

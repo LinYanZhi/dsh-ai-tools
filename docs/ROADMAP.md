@@ -48,9 +48,11 @@
 
 - [x] `browser tabs --port`
 - [x] `browser open --port --url`
-- [ ] CDP navigate/click via WebSocket
-- [ ] screenshot
+- [x] `browser navigate --port --tab --url`
+- [x] `browser screenshot --port --tab --out`
+- [x] `browser click --port --tab --x --y [--yes]`
 - [ ] reuse broker profiles without arbitrary JS
+- [ ] DOM-based element find
 
 ## Phase 6 — Business adapters
 

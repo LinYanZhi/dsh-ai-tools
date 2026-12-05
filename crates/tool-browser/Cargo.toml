@@ -6,7 +6,9 @@ license.workspace = true
 
 [dependencies]
 ai-tool-core = { path = "../core" }
+base64 = "0.22"
 serde_json = "1"
+tungstenite = "0.24"
 ureq = "2.12"
 
 [lib]
