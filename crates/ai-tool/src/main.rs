@@ -3,7 +3,8 @@ use std::fs;
 use std::path::PathBuf;
 use std::process::ExitCode as ProcessExit;
 
-use ai_tool_core::{json_string, usage, ExitCode, DOWNLOAD, FILES, MEMORY, OCR, VERSION};
+use ai_tool_core::{json_string, usage, ExitCode, DESKTOP, DOWNLOAD, FILES, MEMORY, OCR, VERSION};
+use ai_tool_desktop;
 use ai_tool_download;
 use ai_tool_files;
 use ai_tool_memory;
@@ -31,7 +32,7 @@ fn main() -> ProcessExit {
     match args[0].as_str() {
         "describe" => {
             println!(
-                "{{\"name\":\"ai-tool\",\"version\":{},\"tools\":[{{\"name\":{},\"description\":{}}},{{\"name\":{},\"description\":{}}},{{\"name\":{},\"description\":{}}},{{\"name\":{},\"description\":{}}}]}}",
+                "{{\"name\":\"ai-tool\",\"version\":{},\"tools\":[{{\"name\":{},\"description\":{}}},{{\"name\":{},\"description\":{}}},{{\"name\":{},\"description\":{}}},{{\"name\":{},\"description\":{}}},{{\"name\":{},\"description\":{}}}]}}",
                 json_string(VERSION),
                 json_string(FILES.name),
                 json_string(FILES.description),
@@ -40,7 +41,9 @@ fn main() -> ProcessExit {
                 json_string(MEMORY.name),
                 json_string(MEMORY.description),
                 json_string(OCR.name),
-                json_string(OCR.description)
+                json_string(OCR.description),
+                json_string(DESKTOP.name),
+                json_string(DESKTOP.description)
             );
             ProcessExit::SUCCESS
         }
@@ -48,11 +51,43 @@ fn main() -> ProcessExit {
         "download" => download_command(&args[1..]),
         "memory" => memory_command(&args[1..]),
         "ocr" => ocr_command(&args[1..]),
+        "desktop" => desktop_command(&args[1..]),
         other => {
             eprintln!("unknown tool: {other}");
             ProcessExit::from(ExitCode::Usage as u8)
         }
     }
+}
+
+fn desktop_command(args: &[String]) -> ProcessExit {
+    let sub = args.first().map(String::as_str).unwrap_or("help");
+    if sub != "windows" {
+        eprintln!("desktop supports: windows [--limit N]");
+        return ProcessExit::from(ExitCode::Usage as u8);
+    }
+    let limit = arg_value(args, "--limit")
+        .and_then(|v| v.parse::<usize>().ok())
+        .unwrap_or(100);
+    let items = ai_tool_desktop::list_windows(limit);
+    let rows: Vec<String> = items
+        .iter()
+        .map(|w| {
+            format!(
+                "{{\"title\":{},\"left\":{},\"top\":{},\"width\":{},\"height\":{}}}",
+                json_string(&w.title),
+                w.left,
+                w.top,
+                w.width,
+                w.height
+            )
+        })
+        .collect();
+    println!(
+        "{{\"ok\":true,\"tool\":\"desktop.windows\",\"count\":{},\"items\":[{}]}}",
+        rows.len(),
+        rows.join(",")
+    );
+    ProcessExit::SUCCESS
 }
 
 fn ocr_command(args: &[String]) -> ProcessExit {

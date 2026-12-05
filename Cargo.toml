@@ -6,6 +6,7 @@ members = [
     "crates/tool-download",
     "crates/tool-memory",
     "crates/tool-ocr",
+    "crates/tool-desktop",
     "crates/ai-tool",
 ]
 

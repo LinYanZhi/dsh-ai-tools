@@ -29,13 +29,14 @@
 - [ ] backup/export/import
 - [ ] no plaintext credentials enforcement
 
-## Phase 4 — OCR (current)
+## Phase 4 — OCR / Desktop (current)
 
 - [x] `ocr read --window` via local desktop-vision sidecar
+- [x] `desktop windows` native Win32 enumeration
 - [x] text + coordinates output
 - [ ] native Rust OCR backend (Windows OCR / ONNX)
 - [ ] `--image` input
-- [ ] screenshot/desktop/UIA
+- [ ] screenshot / UIA / click
 - [ ] coordinate/DPI normalization
 
 ## Phase 5 — Browser
