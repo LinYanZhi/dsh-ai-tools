@@ -114,8 +114,37 @@ fn desktop_command(args: &[String]) -> ProcessExit {
                 Err(error) => print_error(&format!("desktop.click failed: {error}")),
             }
         }
+        "screenshot" => {
+            let window = match arg_value(args, "--window") {
+                Some(v) => v,
+                None => {
+                    eprintln!("desktop screenshot requires --window <title> --out <path>");
+                    return ProcessExit::from(ExitCode::Usage as u8);
+                }
+            };
+            let out = match arg_value(args, "--out") {
+                Some(v) => PathBuf::from(v),
+                None => {
+                    eprintln!("desktop screenshot requires --out <path>");
+                    return ProcessExit::from(ExitCode::Usage as u8);
+                }
+            };
+            match ai_tool_desktop::screenshot_window(&window, &out) {
+                Ok(info) => {
+                    println!(
+                        "{{\"ok\":true,\"tool\":\"desktop.screenshot\",\"window\":{},\"path\":{},\"width\":{},\"height\":{}}}",
+                        json_string(&window),
+                        json_string(&info.path),
+                        info.width,
+                        info.height
+                    );
+                    ProcessExit::SUCCESS
+                }
+                Err(error) => print_error(&format!("desktop.screenshot failed: {error}")),
+            }
+        }
         _ => {
-            eprintln!("desktop supports: windows [--limit N], click --x <n> --y <n> [--yes]");
+            eprintln!("desktop supports: windows [--limit N], click --x <n> --y <n> [--yes], screenshot --window <title> --out <path>");
             ProcessExit::from(ExitCode::Usage as u8)
         }
     }

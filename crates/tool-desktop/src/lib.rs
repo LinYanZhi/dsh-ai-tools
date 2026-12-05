@@ -115,6 +115,186 @@ pub fn click_at(_x: i32, _y: i32, _execute: bool) -> Result<(), String> {
     Err("desktop click is only implemented on Windows".into())
 }
 
+#[derive(Debug, Clone)]
+pub struct ScreenshotInfo {
+    pub path: String,
+    pub width: u32,
+    pub height: u32,
+}
+
+#[cfg(windows)]
+pub fn screenshot_window(title: &str, out: &std::path::Path) -> Result<ScreenshotInfo, String> {
+    use std::ffi::c_void;
+    use std::mem::size_of;
+    use windows_sys::Win32::Foundation::{BOOL, HWND, LPARAM, RECT};
+    use windows_sys::Win32::Graphics::Gdi::{
+        BitBlt, CreateCompatibleBitmap, CreateCompatibleDC, DeleteDC, DeleteObject, GetDIBits,
+        GetWindowDC, ReleaseDC, SelectObject, BITMAPINFO, BITMAPINFOHEADER, DIB_RGB_COLORS, HGDIOBJ,
+        SRCCOPY,
+    };
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        EnumWindows, GetWindowRect, GetWindowTextLengthW, GetWindowTextW, IsIconic, IsWindowVisible,
+    };
+
+    struct Search<'a> {
+        needle: &'a str,
+        found: Option<HWND>,
+    }
+
+    unsafe extern "system" fn callback(hwnd: HWND, lparam: LPARAM) -> BOOL {
+        let search = &mut *(lparam as *mut Search<'_>);
+        if search.found.is_some() {
+            return 0;
+        }
+        if IsWindowVisible(hwnd) == 0 || IsIconic(hwnd) != 0 {
+            return 1;
+        }
+        let len = GetWindowTextLengthW(hwnd);
+        if len <= 0 {
+            return 1;
+        }
+        let mut buf = vec![0u16; (len + 1) as usize];
+        let n = GetWindowTextW(hwnd, buf.as_mut_ptr(), buf.len() as i32);
+        if n <= 0 {
+            return 1;
+        }
+        let text = String::from_utf16_lossy(&buf[..n as usize]);
+        if text.to_lowercase().contains(search.needle) {
+            search.found = Some(hwnd);
+            return 0;
+        }
+        1
+    }
+
+    if title.trim().is_empty() {
+        return Err("window title must not be empty".into());
+    }
+    let mut search = Search {
+        needle: &title.to_lowercase(),
+        found: None,
+    };
+    unsafe {
+        EnumWindows(Some(callback), &mut search as *mut _ as LPARAM);
+    }
+    let hwnd = search.found.ok_or_else(|| format!("window not found: {title}"))?;
+
+    let mut rect = RECT {
+        left: 0,
+        top: 0,
+        right: 0,
+        bottom: 0,
+    };
+    unsafe {
+        if GetWindowRect(hwnd, &mut rect) == 0 {
+            return Err("GetWindowRect failed".into());
+        }
+    }
+    let width = rect.right - rect.left;
+    let height = rect.bottom - rect.top;
+    if width <= 0 || height <= 0 {
+        return Err(format!("invalid window size: {width}x{height}"));
+    }
+
+    let window_dc = unsafe { GetWindowDC(hwnd) };
+    if window_dc.is_null() {
+        return Err("GetWindowDC failed".into());
+    }
+    let mem_dc = unsafe { CreateCompatibleDC(window_dc) };
+    if mem_dc.is_null() {
+        unsafe { ReleaseDC(hwnd, window_dc) };
+        return Err("CreateCompatibleDC failed".into());
+    }
+    let bitmap = unsafe { CreateCompatibleBitmap(window_dc, width, height) };
+    if bitmap.is_null() {
+        unsafe {
+            DeleteDC(mem_dc);
+            ReleaseDC(hwnd, window_dc);
+        }
+        return Err("CreateCompatibleBitmap failed".into());
+    }
+    let old: HGDIOBJ = unsafe { SelectObject(mem_dc, bitmap) };
+
+    let copied = unsafe { BitBlt(mem_dc, 0, 0, width, height, window_dc, 0, 0, SRCCOPY) };
+    if copied == 0 {
+        unsafe {
+            SelectObject(mem_dc, old);
+            DeleteObject(bitmap);
+            DeleteDC(mem_dc);
+            ReleaseDC(hwnd, window_dc);
+        }
+        return Err("BitBlt failed".into());
+    }
+
+    let mut bmi = BITMAPINFO::default();
+    bmi.bmiHeader = BITMAPINFOHEADER {
+        biSize: size_of::<BITMAPINFOHEADER>() as u32,
+        biWidth: width,
+        biHeight: -height,
+        biPlanes: 1,
+        biBitCount: 32,
+        biCompression: 0,
+        biSizeImage: (width * height * 4) as u32,
+        biXPelsPerMeter: 0,
+        biYPelsPerMeter: 0,
+        biClrUsed: 0,
+        biClrImportant: 0,
+    };
+    let mut bgra = vec![0u8; (width * height * 4) as usize];
+    let lines = unsafe {
+        GetDIBits(
+            mem_dc,
+            bitmap,
+            0,
+            height as u32,
+            bgra.as_mut_ptr() as *mut c_void,
+            &mut bmi,
+            DIB_RGB_COLORS,
+        )
+    };
+    unsafe {
+        SelectObject(mem_dc, old);
+        DeleteObject(bitmap);
+        DeleteDC(mem_dc);
+        ReleaseDC(hwnd, window_dc);
+    }
+    if lines == 0 {
+        return Err("GetDIBits failed".into());
+    }
+
+    let mut rgba = vec![0u8; bgra.len()];
+    for (i, px) in bgra.chunks_exact(4).enumerate() {
+        rgba[i * 4] = px[2];
+        rgba[i * 4 + 1] = px[1];
+        rgba[i * 4 + 2] = px[0];
+        rgba[i * 4 + 3] = 255;
+    }
+    if let Some(parent) = out.parent() {
+        if !parent.as_os_str().is_empty() {
+            std::fs::create_dir_all(parent).map_err(|e| format!("create dir: {e}"))?;
+        }
+    }
+    let file = std::fs::File::create(out).map_err(|e| format!("create png: {e}"))?;
+    let writer = std::io::BufWriter::new(file);
+    let mut encoder = png::Encoder::new(writer, width as u32, height as u32);
+    encoder.set_color(png::ColorType::Rgba);
+    encoder.set_depth(png::BitDepth::Eight);
+    let mut writer = encoder.write_header().map_err(|e| format!("png header: {e}"))?;
+    writer
+        .write_image_data(&rgba)
+        .map_err(|e| format!("png write: {e}"))?;
+
+    Ok(ScreenshotInfo {
+        path: out.to_string_lossy().replace('\\', "/"),
+        width: width as u32,
+        height: height as u32,
+    })
+}
+
+#[cfg(not(windows))]
+pub fn screenshot_window(_title: &str, _out: &std::path::Path) -> Result<ScreenshotInfo, String> {
+    Err("desktop screenshot is only implemented on Windows".into())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
