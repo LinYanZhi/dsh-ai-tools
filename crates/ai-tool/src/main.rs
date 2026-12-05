@@ -68,6 +68,7 @@ fn main() -> ProcessExit {
             Err(error) => print_error(&format!("dsh failed: {error}")),
         },
         "shell" => shell_command(&args[1..]),
+        "update" => update_command(&args[1..]),
         "serve" => serve_command(&args[1..]),
         other => {
             eprintln!("unknown tool: {other}");
@@ -294,6 +295,92 @@ fn shell_command(args: &[String]) -> ProcessExit {
             }
         }
         Err(error) => print_error(&format!("shell failed: {error}")),
+    }
+}
+
+fn update_command(args: &[String]) -> ProcessExit {
+    let url = match arg_value(args, "--url") {
+        Some(v) => v,
+        None => {
+            eprintln!("update requires --url <new-ai-tool.exe> --sha256 <hash>");
+            return ProcessExit::from(ExitCode::Usage as u8);
+        }
+    };
+    let sha = match arg_value(args, "--sha256") {
+        Some(v) => v,
+        None => {
+            eprintln!("update requires --sha256 <hash> (refusing unverified update)");
+            return ProcessExit::from(ExitCode::Usage as u8);
+        }
+    };
+    let port = arg_value(args, "--port").unwrap_or_else(|| "8766".to_string());
+    let allow_shell = args.iter().any(|v| v == "--allow-shell");
+    let current = match env::current_exe() {
+        Ok(v) => v,
+        Err(error) => return print_error(&format!("current_exe: {error}")),
+    };
+    let target = match current.parent() {
+        Some(v) => v.to_path_buf(),
+        None => return print_error("cannot locate install directory"),
+    };
+    let setup = target.join("ai-tool-setup.exe");
+    if !setup.exists() {
+        return print_error("ai-tool-setup.exe is not installed; run setup once first");
+    }
+    let staging = target.join("update-staging");
+    if let Err(error) = fs::create_dir_all(&staging) {
+        return print_error(&format!("create staging: {error}"));
+    }
+    let new_exe = staging.join("ai-tool.exe");
+    if let Err(error) = ai_tool_download::download(&url, &new_exe, Some(&sha)) {
+        return print_error(&format!("download update: {error}"));
+    }
+    let staging_setup = staging.join("ai-tool-setup.exe");
+    if let Err(error) = fs::copy(&setup, &staging_setup) {
+        return print_error(&format!("stage setup: {error}"));
+    }
+
+    let spawn = |flags: Option<u32>| -> std::io::Result<std::process::Child> {
+        let mut command = std::process::Command::new(&staging_setup);
+        command
+            .args([
+                "install",
+                "--yes",
+                "--target-dir",
+                &target.to_string_lossy(),
+                "--port",
+                &port,
+                "--keep-token",
+            ])
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null());
+        if allow_shell {
+            command.arg("--allow-shell");
+        }
+        #[cfg(windows)]
+        if let Some(flags) = flags {
+            use std::os::windows::process::CommandExt;
+            command.creation_flags(flags);
+        }
+        command.spawn()
+    };
+    #[cfg(windows)]
+    let child = spawn(Some(0x00000008 | 0x01000000))
+        .or_else(|_| spawn(Some(0x00000008)))
+        .or_else(|_| spawn(None));
+    #[cfg(not(windows))]
+    let child = spawn(None);
+    match child {
+        Ok(child) => {
+            println!(
+                "{{\"ok\":true,\"tool\":\"update\",\"staged\":{},\"setup_pid\":{},\"restart\":true}}",
+                json_string(&new_exe.to_string_lossy()),
+                child.id()
+            );
+            ProcessExit::SUCCESS
+        }
+        Err(error) => print_error(&format!("start update helper failed: {error}")),
     }
 }
 

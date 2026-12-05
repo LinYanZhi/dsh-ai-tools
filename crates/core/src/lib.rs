@@ -98,6 +98,7 @@ pub fn usage() -> &'static str {
        ai-tool dsh list [--home dsh0] [--web-port 3080]\n\
        ai-tool dsh rename --session <id> --title <text> [--home dsh0] [--yes]\n\
        ai-tool shell -- <command...> | --cmd <command>\n\
+       ai-tool update --url <new-ai-tool.exe> --sha256 <hash> [--port 8766] [--allow-shell]\n\
        ai-tool serve --bind 127.0.0.1:8766 --token-file <path> [--allow-shell]\n\
      \n\
      All output is JSON. Errors go to stderr and use non-zero exit codes."

@@ -110,6 +110,7 @@ fn install(args: &[String]) -> ExitCode {
         .unwrap_or(8766);
     let no_start = args.iter().any(|v| v == "--no-start");
     let allow_shell = args.iter().any(|v| v == "--allow-shell");
+    let keep_token = args.iter().any(|v| v == "--keep-token");
     let current = match std::env::current_exe() {
         Ok(v) => v,
         Err(error) => {
@@ -143,12 +144,21 @@ fn install(args: &[String]) -> ExitCode {
         eprintln!("copy ai-tool.exe failed: {error}");
         return ExitCode::from(1);
     }
-    let token = generate_token();
     let token_file = target.join("serve-token.txt");
+    let token = if keep_token && token_file.exists() {
+        fs::read_to_string(&token_file)
+            .map(|v| v.trim().to_string())
+            .map_err(|e| format!("read existing token: {e}"))
+            .unwrap_or_else(|_| generate_token())
+    } else {
+        generate_token()
+    };
     if let Err(error) = fs::write(&token_file, token.as_bytes()) {
         eprintln!("write token failed: {error}");
         return ExitCode::from(1);
     }
+    let setup_copy = target.join("ai-tool-setup.exe");
+    let _ = fs::copy(&current, &setup_copy);
 
     let mut pid = 0u32;
     let mut started = false;
