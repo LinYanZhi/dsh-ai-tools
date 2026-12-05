@@ -22,6 +22,7 @@ one runnable example
 ```
 
 This is the discoverability page; it is static metadata, not a call log.
+Click a card to copy its example command to the clipboard.
 
 ### 调用
 

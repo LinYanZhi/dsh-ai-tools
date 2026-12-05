@@ -149,7 +149,11 @@ impl Console {
         })
         .detach();
         Self {
-            tab: 0,
+            tab: std::env::var("AI_TOOL_GUI_TAB")
+                .ok()
+                .and_then(|v| v.parse::<usize>().ok())
+                .unwrap_or(0)
+                .min(5),
             calls: Vec::new(),
             online: false,
             selected: None,
@@ -401,7 +405,7 @@ impl Console {
             }))
     }
 
-    fn feature_card(&self, feature: Feature) -> impl IntoElement {
+    fn feature_card(&self, feature: Feature, cx: &mut Context<Self>) -> impl IntoElement {
         let color = match feature.kind {
             "danger" => CORAL,
             "write" => AMBER,
@@ -409,12 +413,18 @@ impl Console {
             _ => GREEN,
         };
         div()
+            .id(feature.name)
+            .cursor_pointer()
             .w(px(310.))
             .p(px(13.))
             .rounded(px(10.))
             .border_1()
             .border_color(rgb(0x343434))
             .bg(rgb(PANEL))
+            .hover(|style| style.bg(rgb(0x2b2b2b)))
+            .on_click(cx.listener(move |_, _, _, cx| {
+                cx.write_to_clipboard(ClipboardItem::new_string(feature.example.to_string()));
+            }))
             .child(
                 div()
                     .flex()
@@ -662,7 +672,7 @@ impl Console {
             .child(self.table(cx))
     }
 
-    fn features(&self) -> impl IntoElement {
+    fn features(&self, cx: &mut Context<Self>) -> impl IntoElement {
         div()
             .flex()
             .flex_col()
@@ -677,14 +687,14 @@ impl Console {
                 div()
                     .text_size(px(11.5))
                     .text_color(rgb(MUTED))
-                    .child("核心工具、子功能与调用示例 · 适配器独立"),
+                    .child("点击卡片复制示例 · 核心工具 / 子功能 / 适配器"),
             )
             .child(
                 div().flex().flex_wrap().gap(px(12.)).children(
                     FEATURES
                         .iter()
                         .copied()
-                        .map(|feature| self.feature_card(feature)),
+                        .map(|feature| self.feature_card(feature, cx)),
                 ),
             )
     }
@@ -1052,7 +1062,7 @@ impl Render for Console {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let page = match self.tab {
             0 => self.overview(cx).into_any_element(),
-            1 => self.features().into_any_element(),
+            1 => self.features(cx).into_any_element(),
             2 => self.calls(cx).into_any_element(),
             3 => self.connection().into_any_element(),
             4 => self.permissions().into_any_element(),
