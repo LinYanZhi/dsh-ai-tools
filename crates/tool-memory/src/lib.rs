@@ -167,7 +167,10 @@ impl Store {
             "SELECT id,title,text,kind,scope,tags,status,created_at,updated_at
              FROM records WHERE status!='archived' ORDER BY updated_at DESC LIMIT ?1"
         };
-        let mut stmt = self.conn.prepare(sql).map_err(|e| format!("prepare: {e}"))?;
+        let mut stmt = self
+            .conn
+            .prepare(sql)
+            .map_err(|e| format!("prepare: {e}"))?;
         let rows = stmt
             .query_map(params![limit], row_to_record)
             .map_err(|e| format!("query: {e}"))?;
@@ -201,7 +204,11 @@ fn row_to_record(row: &rusqlite::Row<'_>) -> rusqlite::Result<MemoryRecord> {
         text: row.get(2)?,
         kind: row.get(3)?,
         scope: row.get(4)?,
-        tags: tags.split(',').filter(|v| !v.is_empty()).map(str::to_string).collect(),
+        tags: tags
+            .split(',')
+            .filter(|v| !v.is_empty())
+            .map(str::to_string)
+            .collect(),
         status: row.get(6)?,
         created_at: row.get(7)?,
         updated_at: row.get(8)?,

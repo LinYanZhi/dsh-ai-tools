@@ -40,7 +40,7 @@ ai-tool
   gui         本地只读控制台（ai-tool-gui）
 ```
 
-`ai-tool-gui` 是独立二进制，读取本地 `events.jsonl`，展示调用、工具和权限状态；P0 只读，不直接执行命令。
+`ai-tool-gui` 是独立 Tauri/WebView2 控制台，读取 serve 的内存事件环，展示调用、工具和权限状态；P0 只读，不直接执行命令，不保存历史。`serve --no-event-file` 可关闭可选的 JSONL 审计文件。
 
 特化适配器独立发布，例如：
 

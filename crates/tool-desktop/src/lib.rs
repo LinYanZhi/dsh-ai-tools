@@ -14,8 +14,7 @@ pub struct WindowInfo {
 pub fn list_windows(limit: usize) -> Vec<WindowInfo> {
     use windows_sys::Win32::Foundation::{BOOL, HWND, LPARAM, RECT};
     use windows_sys::Win32::UI::WindowsAndMessaging::{
-        EnumWindows, GetWindowRect, GetWindowTextLengthW, GetWindowTextW, IsIconic,
-        IsWindowVisible,
+        EnumWindows, GetWindowRect, GetWindowTextLengthW, GetWindowTextW, IsIconic, IsWindowVisible,
     };
 
     unsafe extern "system" fn callback(hwnd: HWND, lparam: LPARAM) -> BOOL {
@@ -32,7 +31,9 @@ pub fn list_windows(limit: usize) -> Vec<WindowInfo> {
         if n <= 0 {
             return 1;
         }
-        let title = String::from_utf16_lossy(&buf[..n as usize]).trim().to_string();
+        let title = String::from_utf16_lossy(&buf[..n as usize])
+            .trim()
+            .to_string();
         if title.is_empty() {
             return 1;
         }
@@ -129,8 +130,8 @@ pub fn screenshot_window(title: &str, out: &std::path::Path) -> Result<Screensho
     use windows_sys::Win32::Foundation::{BOOL, HWND, LPARAM, RECT};
     use windows_sys::Win32::Graphics::Gdi::{
         BitBlt, CreateCompatibleBitmap, CreateCompatibleDC, DeleteDC, DeleteObject, GetDIBits,
-        GetWindowDC, ReleaseDC, SelectObject, BITMAPINFO, BITMAPINFOHEADER, DIB_RGB_COLORS, HGDIOBJ,
-        SRCCOPY,
+        GetWindowDC, ReleaseDC, SelectObject, BITMAPINFO, BITMAPINFOHEADER, DIB_RGB_COLORS,
+        HGDIOBJ, SRCCOPY,
     };
     use windows_sys::Win32::UI::WindowsAndMessaging::{
         EnumWindows, GetWindowRect, GetWindowTextLengthW, GetWindowTextW, IsIconic, IsWindowVisible,
@@ -176,7 +177,9 @@ pub fn screenshot_window(title: &str, out: &std::path::Path) -> Result<Screensho
     unsafe {
         EnumWindows(Some(callback), &mut search as *mut _ as LPARAM);
     }
-    let hwnd = search.found.ok_or_else(|| format!("window not found: {title}"))?;
+    let hwnd = search
+        .found
+        .ok_or_else(|| format!("window not found: {title}"))?;
 
     let mut rect = RECT {
         left: 0,
@@ -278,7 +281,9 @@ pub fn screenshot_window(title: &str, out: &std::path::Path) -> Result<Screensho
     let mut encoder = png::Encoder::new(writer, width as u32, height as u32);
     encoder.set_color(png::ColorType::Rgba);
     encoder.set_depth(png::BitDepth::Eight);
-    let mut writer = encoder.write_header().map_err(|e| format!("png header: {e}"))?;
+    let mut writer = encoder
+        .write_header()
+        .map_err(|e| format!("png header: {e}"))?;
     writer
         .write_image_data(&rgba)
         .map_err(|e| format!("png write: {e}"))?;
@@ -343,7 +348,9 @@ pub fn focus_window(title: &str) -> Result<(), String> {
     unsafe {
         EnumWindows(Some(callback), &mut search as *mut _ as LPARAM);
     }
-    let hwnd = search.found.ok_or_else(|| format!("window not found: {title}"))?;
+    let hwnd = search
+        .found
+        .ok_or_else(|| format!("window not found: {title}"))?;
     unsafe {
         ShowWindow(hwnd, SW_RESTORE);
         if SetForegroundWindow(hwnd) == 0 {

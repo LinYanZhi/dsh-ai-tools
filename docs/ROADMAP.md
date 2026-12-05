@@ -72,8 +72,8 @@
 
 ## Phase 10 — GUI console
 
-- [x] `ai-tool-gui` separate egui binary (P0 read-only)
-- [x] serve call events → `%LOCALAPPDATA%\ai-tool\events.jsonl`
+- [x] `ai-tool-gui` separate Tauri/WebView2 binary (P0 read-only, memory-only)
+- [x] serve in-memory event ring + `/events` + `--no-event-file`
 - [ ] permission toggles with typed confirmation + audit
 - [ ] service restart / update controls
 - [ ] history charts/alerts

@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>ai-tool console</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="brand"><span class="brand-mark">ai</span><span class="brand-name">tool</span><span class="brand-sub">console</span></div>
+      <nav class="tabs" id="tabs">
+        <button class="tab active" data-tab="overview">概览</button>
+        <button class="tab" data-tab="tools">工具</button>
+        <button class="tab" data-tab="calls">调用</button>
+        <button class="tab" data-tab="permissions">权限</button>
+      </nav>
+      <div class="top-status">
+        <span class="memory-badge">MEMORY ONLY</span>
+        <span class="serve"><i id="serve-dot" class="dot"></i><span id="serve-text">serve 离线</span></span>
+      </div>
+    </header>
+
+    <main class="content">
+      <section id="page-overview" class="page active">
+        <div class="page-head"><h1>概览</h1><p>只读 · 仅本次会话内存 · 不写历史</p></div>
+        <div class="cards" id="cards"></div>
+        <div class="panel">
+          <div class="panel-head"><h2>最近调用</h2><span>来自 serve /events</span></div>
+          <div class="table-wrap"><table><thead><tr><th>时间</th><th>工具</th><th>状态</th><th>耗时</th><th>参数</th></tr></thead><tbody id="recent-body"></tbody></table></div>
+          <div class="empty" id="recent-empty">还没有调用记录。启动 serve 并发起请求后，这里会实时出现。</div>
+        </div>
+      </section>
+
+      <section id="page-tools" class="page">
+        <div class="page-head"><h1>工具</h1><p>固定工具清单 · 权限等级 · 最近一次调用</p></div>
+        <div class="panel">
+          <div class="table-wrap"><table><thead><tr><th>工具</th><th>等级</th><th>说明</th><th>最近状态</th><th>耗时</th></tr></thead><tbody id="tools-body"></tbody></table></div>
+        </div>
+      </section>
+
+      <section id="page-calls" class="page">
+        <div class="page-head"><h1>调用</h1><p>实时事件表 · 仅内存 · 参数已脱敏</p></div>
+        <div class="toolbar"><input id="filter" type="search" placeholder="过滤工具 / 参数 / 错误…" autocomplete="off" /><span id="call-count" class="muted">0 条</span></div>
+        <div class="panel"><div class="table-wrap"><table><thead><tr><th>时间</th><th>工具</th><th>参数</th><th>状态</th><th>耗时</th><th>退出码</th></tr></thead><tbody id="calls-body"></tbody></table></div></div>
+        <div class="panel detail" id="detail" hidden></div>
+      </section>
+
+      <section id="page-permissions" class="page">
+        <div class="page-head"><h1>权限</h1><p>当前为只读视图；开关与重启在下一阶段接入</p></div>
+        <div class="grid-2">
+          <div class="panel"><div class="panel-head"><h2>serve 白名单</h2></div><div id="allow-list" class="list"></div></div>
+          <div class="panel"><div class="panel-head"><h2>安全边界</h2></div><div class="list" id="boundary-list"></div></div>
+        </div>
+        <div class="panel warn-panel"><strong>shell 默认关闭</strong><p>只有 serve 启动时显式传入 <code>--allow-shell</code> 才可用。GUI 不直接执行命令。</p></div>
+      </section>
+    </main>
+
+    <footer class="statusbar">
+      <span id="footer-version">v0.1.0</span><span class="sep"></span><span id="footer-events">0 事件</span><span class="sep"></span><span>内存模式 · 关闭即清空</span><span class="right" id="footer-conn">等待 serve…</span>
+    </footer>
+  </div>
+  <script src="app.js"></script>
+</body>
+</html>

@@ -417,6 +417,8 @@ fn serve_command(args: &[String]) -> ProcessExit {
         return print_error("serve requires --token-file or AI_TOOL_TOKEN (min 16 chars)");
     }
     let allow_shell = args.iter().any(|v| v == "--allow-shell");
+    let persist_events = !args.iter().any(|v| v == "--no-event-file");
+    let events = std::sync::Arc::new(std::sync::Mutex::new(std::collections::VecDeque::new()));
     let listener = match TcpListener::bind(&bind) {
         Ok(v) => v,
         Err(error) => return print_error(&format!("serve bind {bind} failed: {error}")),
@@ -431,7 +433,8 @@ fn serve_command(args: &[String]) -> ProcessExit {
             Ok(mut stream) => {
                 let _ = stream.set_read_timeout(Some(std::time::Duration::from_secs(30)));
                 let _ = stream.set_write_timeout(Some(std::time::Duration::from_secs(30)));
-                let response = handle_http(&mut stream, &token, allow_shell);
+                let response =
+                    handle_http(&mut stream, &token, allow_shell, persist_events, &events);
                 let _ = write_http(&mut stream, &response);
             }
             Err(_) => continue,
@@ -466,7 +469,15 @@ fn write_http(stream: &mut std::net::TcpStream, response: &HttpResponse) -> std:
     stream.flush()
 }
 
-fn handle_http(stream: &mut std::net::TcpStream, token: &str, allow_shell: bool) -> HttpResponse {
+fn handle_http(
+    stream: &mut std::net::TcpStream,
+    token: &str,
+    allow_shell: bool,
+    persist_events: bool,
+    events: &std::sync::Arc<
+        std::sync::Mutex<std::collections::VecDeque<ai_tool_events::CallEvent>>,
+    >,
+) -> HttpResponse {
     let mut raw = Vec::new();
     let mut buf = [0u8; 4096];
     let header_end;
@@ -542,6 +553,16 @@ fn handle_http(stream: &mut std::net::TcpStream, token: &str, allow_shell: bool)
             ),
         };
     }
+    if method == "GET" && path == "/events" {
+        let list: Vec<_> = events
+            .lock()
+            .map(|queue| queue.iter().cloned().collect())
+            .unwrap_or_default();
+        return HttpResponse {
+            status: 200,
+            body: serde_json::json!({"ok": true, "events": list}).to_string(),
+        };
+    }
     if method != "POST" || path != "/run" {
         return HttpResponse {
             status: 404,
@@ -577,7 +598,7 @@ fn handle_http(stream: &mut std::net::TcpStream, token: &str, allow_shell: bool)
     };
     let started = std::time::Instant::now();
     if !serve_allowed(&args, allow_shell) {
-        record_event(&args, started, 2, false, "denied");
+        record_event(events, persist_events, &args, started, 2, false, "denied");
         return HttpResponse {
             status: 400,
             body: "{\"ok\":false,\"error\":\"command not allowed\"}".into(),
@@ -586,7 +607,15 @@ fn handle_http(stream: &mut std::net::TcpStream, token: &str, allow_shell: bool)
     let exe = match env::current_exe() {
         Ok(v) => v,
         Err(error) => {
-            record_event(&args, started, 1, false, "current_exe");
+            record_event(
+                events,
+                persist_events,
+                &args,
+                started,
+                1,
+                false,
+                "current_exe",
+            );
             return HttpResponse {
                 status: 500,
                 body: format!("{{\"ok\":false,\"error\":\"current_exe: {error}\"}}"),
@@ -600,6 +629,8 @@ fn handle_http(stream: &mut std::net::TcpStream, token: &str, allow_shell: bool)
         Ok(out) => {
             let code = out.status.code().unwrap_or(-1);
             record_event(
+                events,
+                persist_events,
                 &args,
                 started,
                 code,
@@ -622,7 +653,15 @@ fn handle_http(stream: &mut std::net::TcpStream, token: &str, allow_shell: bool)
             }
         }
         Err(error) => {
-            record_event(&args, started, 1, false, "spawn_failed");
+            record_event(
+                events,
+                persist_events,
+                &args,
+                started,
+                1,
+                false,
+                "spawn_failed",
+            );
             HttpResponse {
                 status: 500,
                 body: format!("{{\"ok\":false,\"error\":\"run: {error}\"}}"),
@@ -632,6 +671,10 @@ fn handle_http(stream: &mut std::net::TcpStream, token: &str, allow_shell: bool)
 }
 
 fn record_event(
+    events: &std::sync::Arc<
+        std::sync::Mutex<std::collections::VecDeque<ai_tool_events::CallEvent>>,
+    >,
+    persist_events: bool,
     args: &[String],
     started: std::time::Instant,
     code: i32,
@@ -647,7 +690,15 @@ fn record_event(
         ok,
         error_class: error_class.to_string(),
     };
-    let _ = ai_tool_events::record(&event);
+    if let Ok(mut queue) = events.lock() {
+        queue.push_back(event.clone());
+        while queue.len() > 2000 {
+            queue.pop_front();
+        }
+    }
+    if persist_events {
+        let _ = ai_tool_events::record(&event);
+    }
 }
 
 fn args_preview(args: &[String]) -> String {

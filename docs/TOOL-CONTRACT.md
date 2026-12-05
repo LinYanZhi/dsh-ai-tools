@@ -50,3 +50,14 @@ action: find, stat, start, search, read, click, ...
 ```
 
 Actions should be verbs and stable.
+
+## serve
+
+```text
+ai-tool serve --bind 127.0.0.1:8766 --token-file <file> [--allow-shell] [--no-event-file]
+```
+
+- `GET /health` — liveness only.
+- `GET /events` — current-session in-memory call ring, max 2,000.
+- `POST /run` — bearer token + allowlist.
+- `--no-event-file` disables the optional JSONL audit file; the GUI still reads only the memory ring.

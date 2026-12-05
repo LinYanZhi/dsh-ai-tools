@@ -127,7 +127,10 @@ pub fn nodes(limit: usize) -> Result<Value, String> {
         }
     }
     let mut groups = Vec::new();
-    if let Some(gs) = yaml.get("proxy-groups").and_then(serde_yaml::Value::as_sequence) {
+    if let Some(gs) = yaml
+        .get("proxy-groups")
+        .and_then(serde_yaml::Value::as_sequence)
+    {
         for g in gs.iter().take(limit) {
             let name = g
                 .get("name")

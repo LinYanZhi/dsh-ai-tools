@@ -39,7 +39,11 @@ fn hex(bytes: &[u8]) -> String {
 ///
 /// Streams to `<dest>.part`, verifies optional lowercase/uppercase SHA-256,
 /// then renames over `dest`. This avoids leaving a half-written destination file.
-pub fn download(url: &str, dest: &Path, expected_sha256: Option<&str>) -> Result<DownloadReport, String> {
+pub fn download(
+    url: &str,
+    dest: &Path,
+    expected_sha256: Option<&str>,
+) -> Result<DownloadReport, String> {
     if let Some(parent) = dest.parent() {
         if !parent.as_os_str().is_empty() {
             fs::create_dir_all(parent).map_err(|e| format!("create parent: {e}"))?;
@@ -60,11 +64,14 @@ pub fn download(url: &str, dest: &Path, expected_sha256: Option<&str>) -> Result
     let mut bytes = 0u64;
     let mut buf = [0u8; 64 * 1024];
     loop {
-        let n = reader.read(&mut buf).map_err(|e| format!("read response: {e}"))?;
+        let n = reader
+            .read(&mut buf)
+            .map_err(|e| format!("read response: {e}"))?;
         if n == 0 {
             break;
         }
-        file.write_all(&buf[..n]).map_err(|e| format!("write temp: {e}"))?;
+        file.write_all(&buf[..n])
+            .map_err(|e| format!("write temp: {e}"))?;
         hasher.update(&buf[..n]);
         bytes += n as u64;
     }
@@ -75,7 +82,9 @@ pub fn download(url: &str, dest: &Path, expected_sha256: Option<&str>) -> Result
     if let Some(expected) = expected_sha256 {
         if !actual.eq_ignore_ascii_case(expected.trim()) {
             let _ = fs::remove_file(&part);
-            return Err(format!("sha256 mismatch: expected {expected}, got {actual}"));
+            return Err(format!(
+                "sha256 mismatch: expected {expected}, got {actual}"
+            ));
         }
     }
     fs::rename(&part, dest).map_err(|e| format!("atomic rename: {e}"))?;

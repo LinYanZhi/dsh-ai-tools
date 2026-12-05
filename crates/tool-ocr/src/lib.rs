@@ -46,8 +46,7 @@ pub fn read_image(path: &str) -> Result<Vec<OcrItem>, String> {
         .OpenAsync(FileAccessMode::Read)
         .map_err(|e| format!("open stream: {e}"))?;
     let stream = pollster::block_on(op).map_err(|e| format!("open stream: {e}"))?;
-    let op = BitmapDecoder::CreateAsync(&stream)
-        .map_err(|e| format!("decode image: {e}"))?;
+    let op = BitmapDecoder::CreateAsync(&stream).map_err(|e| format!("decode image: {e}"))?;
     let decoder = pollster::block_on(op).map_err(|e| format!("decode image: {e}"))?;
     let op = decoder
         .GetSoftwareBitmapAsync()

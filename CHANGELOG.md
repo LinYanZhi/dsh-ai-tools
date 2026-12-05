@@ -10,7 +10,7 @@
 - `shell` and `serve --allow-shell` explicit opt-in.
 - `update` staged self-update via `ai-tool-setup`.
 - `ai-tool-flclash` separate read-only adapter.
-- `ai-tool-gui` read-only console (overview/tools/calls/permissions).
+- `ai-tool-gui` Tauri/WebView2 read-only console (memory-only event ring).
 
 ### Changed
 

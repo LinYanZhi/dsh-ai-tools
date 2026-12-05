@@ -126,7 +126,10 @@ fn install(args: &[String]) -> ExitCode {
         }
     };
     if !source.exists() {
-        eprintln!("ai-tool.exe must be next to ai-tool-setup.exe: {}", source.display());
+        eprintln!(
+            "ai-tool.exe must be next to ai-tool-setup.exe: {}",
+            source.display()
+        );
         return ExitCode::from(1);
     }
     if let Err(error) = fs::create_dir_all(&target) {

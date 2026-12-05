@@ -59,14 +59,16 @@ pub fn zip_dir(root: &Path, out: &Path) -> Result<ArchiveReport, String> {
             let name = rel.to_string_lossy().replace('\\', "/");
             zip.start_file(name, options)
                 .map_err(|e| format!("zip start_file: {e}"))?;
-            let mut input = File::open(&path).map_err(|e| format!("open {}: {e}", path.display()))?;
+            let mut input =
+                File::open(&path).map_err(|e| format!("open {}: {e}", path.display()))?;
             let mut buf = [0u8; 64 * 1024];
             loop {
                 let n = input.read(&mut buf).map_err(|e| format!("read: {e}"))?;
                 if n == 0 {
                     break;
                 }
-                zip.write_all(&buf[..n]).map_err(|e| format!("zip write: {e}"))?;
+                zip.write_all(&buf[..n])
+                    .map_err(|e| format!("zip write: {e}"))?;
                 bytes += n as u64;
             }
             files += 1;
@@ -101,7 +103,8 @@ pub fn unzip(zip_path: &Path, out_dir: &Path) -> Result<ArchiveReport, String> {
         if let Some(parent) = dest.parent() {
             fs::create_dir_all(parent).map_err(|e| format!("mkdir parent: {e}"))?;
         }
-        let mut output = File::create(&dest).map_err(|e| format!("create {}: {e}", dest.display()))?;
+        let mut output =
+            File::create(&dest).map_err(|e| format!("create {}: {e}", dest.display()))?;
         let copied = io::copy(&mut entry, &mut output).map_err(|e| format!("extract: {e}"))?;
         bytes += copied;
         files += 1;

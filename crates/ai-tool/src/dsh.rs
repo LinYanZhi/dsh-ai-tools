@@ -37,7 +37,10 @@ fn web_port(home: &Path, args: &[String]) -> u16 {
         }
     }
     let name = home.file_name().and_then(|v| v.to_str()).unwrap_or("");
-    if let Some(digit) = name.strip_prefix(".dsh").and_then(|v| v.parse::<u16>().ok()) {
+    if let Some(digit) = name
+        .strip_prefix(".dsh")
+        .and_then(|v| v.parse::<u16>().ok())
+    {
         3080 + digit
     } else {
         3080
@@ -65,7 +68,10 @@ fn secret(home: &Path) -> Result<Vec<u8>, String> {
 
 fn auth_cookie(home: &Path, authority: &str) -> Result<String, String> {
     let secret = secret(home)?;
-    let name = format!("dsh-auth-{}", b64u(Sha256::digest(authority.as_bytes()).as_slice()));
+    let name = format!(
+        "dsh-auth-{}",
+        b64u(Sha256::digest(authority.as_bytes()).as_slice())
+    );
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap_or_default()
@@ -108,7 +114,10 @@ fn rpc(home: &Path, authority: &str, method: &str, args: Value) -> Result<Value,
         .get("result")
         .ok_or_else(|| format!("DSH RPC {method} missing result: {text}"))?;
     if result.get("ok").and_then(Value::as_bool) != Some(true) {
-        return Err(format!("DSH RPC {method} failed: {}", result.get("error").unwrap_or(&value)));
+        return Err(format!(
+            "DSH RPC {method} failed: {}",
+            result.get("error").unwrap_or(&value)
+        ));
     }
     Ok(result.get("value").cloned().unwrap_or(Value::Null))
 }

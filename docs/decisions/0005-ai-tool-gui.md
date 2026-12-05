@@ -1,6 +1,6 @@
 # 0005 — AI-tool GUI as a separate local console
 
-Status: proposed
+Status: accepted
 
 ## Context
 
@@ -17,7 +17,7 @@ ai-tool.exe        execution core + serve
 ai-tool-gui.exe    local operator console
 ```
 
-The GUI talks to `ai-tool serve` over loopback with a short-lived token, or reads a local event store when the daemon is not running. It does not execute shell commands directly.
+The GUI talks to `ai-tool serve` through a loopback `/events` memory ring. It does not execute shell commands directly and does not persist its own history.
 
 First release is **read-only**:
 
@@ -34,29 +34,25 @@ Permission switches and restart/update controls come in a later phase, with type
 
 ## UI stack
 
-Use `egui`/`eframe` for the first implementation, in `crates/ai-tool-gui`.
+Use **Tauri 2 + static HTML/CSS/JS** in `crates/ai-tool-gui`.
 
-Why: pure Rust, one binary, no Node/WebView at runtime, fast iteration. The UI is a separate crate, so it can be replaced by GPUI/Slint later without changing the event API.
+Why: the visual ceiling is close to a modern desktop console, the frontend is static (no Node/pnpm build), and the backend remains Rust. The final GUI is a single portable exe and uses the WebView2 runtime already present on Windows 10/11.
 
-## Event model
+The earlier egui prototype was removed: it was fast to build but did not meet the visual bar.
 
-Add an event store (`rusqlite` or append-only JSONL) with one record per call:
+## Data model
 
-```text
-ts, caller, tool, args_redacted, duration_ms, exit_code, ok, error_class
-```
-
-Secrets and full paths are redacted. The GUI subscribes through `/events` (SSE) or polls the store.
+`serve` holds the latest 2,000 calls in memory and exposes `GET /events`. The GUI polls this endpoint and keeps only the current session in JS memory. `serve --no-event-file` disables the optional JSONL audit file.
 
 ## Alternatives considered
 
-- Embed GUI into `ai-tool`: rejected; core must stay headless and portable.
-- Tauri + web frontend: better visual ceiling, but adds WebView2 and a Node build chain; deferred.
+- egui: shipped as a prototype, rejected on visual quality.
+- Tauri + Node frontend build: rejected for now; static assets avoid a Node build step.
 - GPUI: closest to Argus, but high implementation cost; deferred.
-- No GUI: rejected; permissions and audit visibility are becoming a real operational need.
+- Embed GUI into `ai-tool`: rejected; core must stay headless and portable.
 
 ## Consequences
 
-- New crate and event schema; core gains a small event writer, not UI code.
-- Read-only first avoids turning the GUI into a high-risk remote control.
+- New Tauri/WebView2 binary and static web assets.
+- GUI requires a running `ai-tool serve`; auto-start is a later step.
 - Controls require a separate auth/confirmation design.

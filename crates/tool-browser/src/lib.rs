@@ -72,9 +72,7 @@ fn cdp_call(ws_url: &str, method: &str, params: Value) -> Result<Value, String> 
         .send(Message::Text(request.to_string().into()))
         .map_err(|e| format!("CDP send: {e}"))?;
     loop {
-        let msg = socket
-            .read()
-            .map_err(|e| format!("CDP read: {e}"))?;
+        let msg = socket.read().map_err(|e| format!("CDP read: {e}"))?;
         let text = match msg {
             Message::Text(t) => t.to_string(),
             Message::Binary(b) => String::from_utf8_lossy(&b).to_string(),
