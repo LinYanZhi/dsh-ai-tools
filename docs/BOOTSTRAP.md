@@ -94,6 +94,7 @@ The target initiates outbound TLS only; no inbound port.
 - [x] architecture decision
 - [x] `ai-tool-setup plan`
 - [x] `ai-tool-setup preflight`
+- [x] `ai-tool serve` (token-authenticated, allowlisted subcommands)
 - [ ] install/copy/register
 - [ ] service mode
 - [ ] relay enrollment

@@ -32,6 +32,7 @@ dependencies = [
  "ai-tool-files",
  "ai-tool-memory",
  "ai-tool-ocr",
+ "serde_json",
 ]
 
 [[package]]

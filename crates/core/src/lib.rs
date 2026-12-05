@@ -95,6 +95,7 @@ pub fn usage() -> &'static str {
        ai-tool browser navigate --port <n> --tab <id> --url <url>\n\
        ai-tool browser screenshot --port <n> --tab <id> --out <path>\n\
        ai-tool browser click --port <n> --tab <id> --x <n> --y <n> [--yes]\n\
+       ai-tool serve --bind 127.0.0.1:8766 --token-file <path>\n\
      \n\
      All output is JSON. Errors go to stderr and use non-zero exit codes."
 }

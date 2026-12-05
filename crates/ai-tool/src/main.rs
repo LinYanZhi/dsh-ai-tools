@@ -1,5 +1,7 @@
 use std::env;
 use std::fs;
+use std::io::{Read, Write};
+use std::net::TcpListener;
 use std::path::PathBuf;
 use std::process::ExitCode as ProcessExit;
 
@@ -56,6 +58,7 @@ fn main() -> ProcessExit {
         "ocr" => ocr_command(&args[1..]),
         "desktop" => desktop_command(&args[1..]),
         "browser" => browser_command(&args[1..]),
+        "serve" => serve_command(&args[1..]),
         other => {
             eprintln!("unknown tool: {other}");
             ProcessExit::from(ExitCode::Usage as u8)
@@ -245,6 +248,207 @@ fn desktop_command(args: &[String]) -> ProcessExit {
             ProcessExit::from(ExitCode::Usage as u8)
         }
     }
+}
+
+fn serve_command(args: &[String]) -> ProcessExit {
+    let bind = arg_value(args, "--bind").unwrap_or_else(|| "127.0.0.1:8766".to_string());
+    let token = match arg_value(args, "--token-file") {
+        Some(path) => match fs::read_to_string(&path) {
+            Ok(v) => v.trim().to_string(),
+            Err(error) => {
+                return print_error(&format!("read token-file failed: {error}"));
+            }
+        },
+        None => env::var("AI_TOOL_TOKEN").unwrap_or_default(),
+    };
+    if token.len() < 16 {
+        return print_error("serve requires --token-file or AI_TOOL_TOKEN (min 16 chars)");
+    }
+    let listener = match TcpListener::bind(&bind) {
+        Ok(v) => v,
+        Err(error) => return print_error(&format!("serve bind {bind} failed: {error}")),
+    };
+    println!(
+        "{{\"ok\":true,\"tool\":\"serve\",\"bind\":{},\"state\":\"listening\"}}",
+        json_string(&bind)
+    );
+    for stream in listener.incoming() {
+        match stream {
+            Ok(mut stream) => {
+                let _ = stream.set_read_timeout(Some(std::time::Duration::from_secs(30)));
+                let _ = stream.set_write_timeout(Some(std::time::Duration::from_secs(30)));
+                let response = handle_http(&mut stream, &token);
+                let _ = write_http(&mut stream, &response);
+            }
+            Err(_) => continue,
+        }
+    }
+    ProcessExit::SUCCESS
+}
+
+struct HttpResponse {
+    status: u16,
+    body: String,
+}
+
+fn write_http(stream: &mut std::net::TcpStream, response: &HttpResponse) -> std::io::Result<()> {
+    let reason = match response.status {
+        200 => "OK",
+        400 => "Bad Request",
+        401 => "Unauthorized",
+        404 => "Not Found",
+        405 => "Method Not Allowed",
+        500 => "Internal Server Error",
+        _ => "Error",
+    };
+    let head = format!(
+        "HTTP/1.1 {} {}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+        response.status,
+        reason,
+        response.body.len()
+    );
+    stream.write_all(head.as_bytes())?;
+    stream.write_all(response.body.as_bytes())?;
+    stream.flush()
+}
+
+fn handle_http(stream: &mut std::net::TcpStream, token: &str) -> HttpResponse {
+    let mut raw = Vec::new();
+    let mut buf = [0u8; 4096];
+    let header_end;
+    loop {
+        match stream.read(&mut buf) {
+            Ok(0) => return HttpResponse { status: 400, body: "{\"ok\":false,\"error\":\"empty request\"}".into() },
+            Ok(n) => {
+                raw.extend_from_slice(&buf[..n]);
+                if let Some(pos) = find_bytes(&raw, b"\r\n\r\n") {
+                    header_end = pos + 4;
+                    break;
+                }
+                if raw.len() > 64 * 1024 {
+                    return HttpResponse { status: 400, body: "{\"ok\":false,\"error\":\"headers too large\"}".into() };
+                }
+            }
+            Err(_) => return HttpResponse { status: 400, body: "{\"ok\":false,\"error\":\"read failed\"}".into() },
+        }
+    }
+    let head = String::from_utf8_lossy(&raw[..header_end - 4]).to_string();
+    let mut lines = head.split("\r\n");
+    let request_line = lines.next().unwrap_or_default();
+    let mut parts = request_line.split_whitespace();
+    let method = parts.next().unwrap_or_default();
+    let path = parts.next().unwrap_or_default();
+    let mut content_length = 0usize;
+    let mut auth = String::new();
+    for line in lines {
+        let mut kv = line.splitn(2, ':');
+        let k = kv.next().unwrap_or_default().trim().to_ascii_lowercase();
+        let v = kv.next().unwrap_or_default().trim().to_string();
+        if k == "content-length" {
+            content_length = v.parse().unwrap_or(0);
+        }
+        if k == "authorization" {
+            auth = v;
+        }
+    }
+    if content_length > 1_048_576 {
+        return HttpResponse { status: 400, body: "{\"ok\":false,\"error\":\"body too large\"}".into() };
+    }
+    while raw.len() < header_end + content_length {
+        match stream.read(&mut buf) {
+            Ok(0) => break,
+            Ok(n) => raw.extend_from_slice(&buf[..n]),
+            Err(_) => break,
+        }
+    }
+    let body = &raw[header_end..std::cmp::min(raw.len(), header_end + content_length)];
+
+    if method == "GET" && path == "/health" {
+        return HttpResponse {
+            status: 200,
+            body: format!(
+                "{{\"ok\":true,\"tool\":\"serve\",\"pid\":{}}}",
+                std::process::id()
+            ),
+        };
+    }
+    if method != "POST" || path != "/run" {
+        return HttpResponse { status: 404, body: "{\"ok\":false,\"error\":\"not found\"}".into() };
+    }
+    if auth != format!("Bearer {token}") {
+        return HttpResponse { status: 401, body: "{\"ok\":false,\"error\":\"unauthorized\"}".into() };
+    }
+    let value: serde_json::Value = match serde_json::from_slice(body) {
+        Ok(v) => v,
+        Err(error) => {
+            return HttpResponse {
+                status: 400,
+                body: format!("{{\"ok\":false,\"error\":\"invalid json: {error}\"}}"),
+            };
+        }
+    };
+    let args: Vec<String> = match value.get("args").and_then(|v| v.as_array()) {
+        Some(array) => array
+            .iter()
+            .map(|v| v.as_str().unwrap_or_default().to_string())
+            .collect(),
+        None => {
+            return HttpResponse {
+                status: 400,
+                body: "{\"ok\":false,\"error\":\"args must be an array of strings\"}".into(),
+            };
+        }
+    };
+    if !serve_allowed(&args) {
+        return HttpResponse {
+            status: 400,
+            body: "{\"ok\":false,\"error\":\"command not allowed\"}".into(),
+        };
+    }
+    let exe = match env::current_exe() {
+        Ok(v) => v,
+        Err(error) => {
+            return HttpResponse {
+                status: 500,
+                body: format!("{{\"ok\":false,\"error\":\"current_exe: {error}\"}}"),
+            };
+        }
+    };
+    match std::process::Command::new(exe).args(&args).output() {
+        Ok(out) => {
+            let response = serde_json::json!({
+                "ok": out.status.success(),
+                "code": out.status.code().unwrap_or(-1),
+                "stdout": String::from_utf8_lossy(&out.stdout),
+                "stderr": String::from_utf8_lossy(&out.stderr),
+            });
+            HttpResponse { status: 200, body: response.to_string() }
+        }
+        Err(error) => HttpResponse {
+            status: 500,
+            body: format!("{{\"ok\":false,\"error\":\"run: {error}\"}}"),
+        },
+    }
+}
+
+fn serve_allowed(args: &[String]) -> bool {
+    let Some(first) = args.first().map(String::as_str) else {
+        return false;
+    };
+    if args.len() > 64 {
+        return false;
+    }
+    matches!(
+        first,
+        "describe" | "files" | "download" | "memory" | "ocr" | "desktop" | "browser"
+    )
+}
+
+fn find_bytes(haystack: &[u8], needle: &[u8]) -> Option<usize> {
+    if needle.is_empty() || haystack.len() < needle.len() {
+        return None;
+    }
+    haystack.windows(needle.len()).position(|w| w == needle)
 }
 
 fn browser_command(args: &[String]) -> ProcessExit {
