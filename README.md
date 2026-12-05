@@ -40,7 +40,7 @@ ai-tool
   gui         本地只读控制台（ai-tool-gui）
 ```
 
-`ai-tool-gui` 是独立 Tauri/WebView2 控制台，读取 serve 的内存事件环，展示调用、工具和权限状态；P0 只读，不直接执行命令，不保存历史。`serve --no-event-file` 可关闭可选的 JSONL 审计文件。
+`ai-tool-gui` 是独立 GPUI native 控制台，读取 serve 的内存事件环，展示调用、工具和权限状态；P0 只读，不直接执行命令，不保存历史。`serve --no-event-file` 可关闭可选的 JSONL 审计文件。
 
 特化适配器独立发布，例如：
 
@@ -102,7 +102,7 @@ ai-tool serve --bind 127.0.0.1:8766 --token-file <token-file> --no-event-file
 .\ai-tool-gui.exe
 ```
 
-GUI 是 Tauri/WebView2 单文件；关闭即清空本次会话数据，不保存历史。当前 P0 只读，需要 `serve` 在运行。
+GUI 是 GPUI native 单文件；关闭即清空本次会话数据，不保存历史。当前 P0 只读，需要 `serve` 在运行。
 
 ## 安全
 

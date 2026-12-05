@@ -34,11 +34,11 @@ Permission switches and restart/update controls come in a later phase, with type
 
 ## UI stack
 
-Use **Tauri 2 + static HTML/CSS/JS** in `crates/ai-tool-gui`.
+Use **GPUI + GPUI Kit 0.12** in `crates/ai-tool-gui`.
 
-Why: the visual ceiling is close to a modern desktop console, the frontend is static (no Node/pnpm build), and the backend remains Rust. The final GUI is a single portable exe and uses the WebView2 runtime already present on Windows 10/11.
+Why: this is the same native stack as Argus: Direct3D/DirectComposition rendering, no WebView, no Node frontend. GPUI Kit is Apache-2.0 and supplies the component layer. The Rust toolchain is 1.100.1 because GPUI requires it.
 
-The earlier egui prototype was removed: it was fast to build but did not meet the visual bar.
+The earlier egui prototype was removed. The Tauri/WebView2 prototype was also removed: it did not follow the explicit native-GPUI requirement.
 
 ## Data model
 
@@ -47,12 +47,11 @@ The earlier egui prototype was removed: it was fast to build but did not meet th
 ## Alternatives considered
 
 - egui: shipped as a prototype, rejected on visual quality.
-- Tauri + Node frontend build: rejected for now; static assets avoid a Node build step.
-- GPUI: closest to Argus, but high implementation cost; deferred.
-- Embed GUI into `ai-tool`: rejected; core must stay headless and portable.
+- Tauri + WebView2: shipped as a second prototype, removed because it was not GPUI.
+- No GUI: rejected; permissions and audit visibility are a real operational need.
 
 ## Consequences
 
-- New Tauri/WebView2 binary and static web assets.
+- Native GPUI/GPUI Kit binary; Rust 1.100.1 is required.
 - GUI requires a running `ai-tool serve`; auto-start is a later step.
 - Controls require a separate auth/confirmation design.

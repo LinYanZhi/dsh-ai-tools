@@ -79,5 +79,5 @@ Testing must show evidence (command + output), not only "tests pass".
 - `serve` is token-authenticated and allowlisted; `--allow-shell` is a deliberate high-risk opt-in.
 - `update` downloads a new exe, verifies SHA-256, and replaces via `ai-tool-setup`.
 - `ai-tool-flclash` is a separate read-only adapter; it must not be merged into the core.
-- `ai-tool-gui` is a separate read-only Tauri/WebView2 console; it reads the serve memory ring and must not execute shell or mutate permissions in P0.
+- `ai-tool-gui` is a separate read-only GPUI native console; it reads the serve memory ring and must not execute shell or mutate permissions in P0.
 - `desktop` uses native Win32/UIA; `ocr --window` still uses the local desktop-vision sidecar.
