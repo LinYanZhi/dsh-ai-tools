@@ -88,7 +88,10 @@ mod tests {
 
     #[test]
     fn encodes_spaces() {
-        assert_eq!(encode_component("FlClash 主窗口"), "%46%6C%43%6C%61%73%68%20%E4%B8%BB%E7%AA%97%E5%8F%A3");
+        assert_eq!(
+            encode_component("FlClash 主窗口"),
+            "FlClash%20%E4%B8%BB%E7%AA%97%E5%8F%A3"
+        );
     }
 
     #[test]
