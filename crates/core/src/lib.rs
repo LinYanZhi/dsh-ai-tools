@@ -34,7 +34,7 @@ pub const MEMORY: ToolSpec = ToolSpec {
 
 pub const OCR: ToolSpec = ToolSpec {
     name: "ocr",
-    description: "Read text from a window via the local OCR sidecar.",
+    description: "Read text from a window or image (native Windows OCR for images).",
 };
 
 pub const DESKTOP: ToolSpec = ToolSpec {
@@ -78,6 +78,7 @@ pub fn usage() -> &'static str {
        ai-tool memory list [--limit N] [--include-archived] [--db <path>]\n\
        ai-tool memory archive <id> [--db <path>]\n\
        ai-tool ocr read --window <title> [--endpoint <url>] [--full]\n\
+       ai-tool ocr read --image <path>\n\
        ai-tool desktop windows [--limit N]\n\
        ai-tool desktop click --x <n> --y <n> [--yes]\n\
        ai-tool desktop screenshot --window <title> --out <path>\n\

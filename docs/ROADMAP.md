@@ -32,15 +32,15 @@
 ## Phase 4 — OCR / Desktop (current)
 
 - [x] `ocr read --window` via local desktop-vision sidecar
+- [x] `ocr read --image` via native Windows OCR
 - [x] `desktop windows` native Win32 enumeration
 - [x] `desktop screenshot` native GDI capture to PNG
 - [x] `desktop focus` native restore/foreground
 - [x] `desktop uia` native UIA tree snapshot
 - [x] `desktop click` guarded (dry-run by default, `--yes` to execute)
 - [x] text + coordinates output
-- [ ] native Rust OCR backend (Windows OCR / ONNX)
-- [ ] `--image` input
-- [ ] UIA / window-bound click
+- [ ] OCR window backend native (replace sidecar)
+- [ ] UIA action (invoke/toggle/set-value)
 - [ ] coordinate/DPI normalization
 
 ## Phase 5 — Browser

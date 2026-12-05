@@ -215,25 +215,29 @@ fn desktop_command(args: &[String]) -> ProcessExit {
 fn ocr_command(args: &[String]) -> ProcessExit {
     let sub = args.first().map(String::as_str).unwrap_or("help");
     if sub != "read" {
-        eprintln!("ocr supports: read --window <title>");
+        eprintln!("ocr supports: read --window <title> | read --image <path>");
         return ProcessExit::from(ExitCode::Usage as u8);
     }
-    let window = match arg_value(args, "--window") {
-        Some(v) => v,
-        None => {
-            if arg_value(args, "--image").is_some() {
-                eprintln!("ocr image backend is not implemented yet; use --window <title>");
-            } else {
-                eprintln!("ocr read requires --window <title>");
+    let image = arg_value(args, "--image");
+    let result = if let Some(path) = image {
+        ai_tool_ocr::read_image(&path).map(|items| (format!("image:{path}"), items))
+    } else {
+        match arg_value(args, "--window") {
+            Some(window) => {
+                let endpoint = arg_value(args, "--endpoint")
+                    .unwrap_or_else(|| "http://127.0.0.1:8765".to_string());
+                let full = args.iter().any(|v| v == "--full");
+                ai_tool_ocr::read_window(&endpoint, &window, full)
+                    .map(|items| (window, items))
             }
-            return ProcessExit::from(ExitCode::Usage as u8);
+            None => {
+                eprintln!("ocr read requires --window <title> or --image <path>");
+                return ProcessExit::from(ExitCode::Usage as u8);
+            }
         }
     };
-    let endpoint = arg_value(args, "--endpoint")
-        .unwrap_or_else(|| "http://127.0.0.1:8765".to_string());
-    let full = args.iter().any(|v| v == "--full");
-    match ai_tool_ocr::read_window(&endpoint, &window, full) {
-        Ok(items) => {
+    match result {
+        Ok((source, items)) => {
             let rows: Vec<String> = items
                 .iter()
                 .map(|i| {
@@ -246,8 +250,8 @@ fn ocr_command(args: &[String]) -> ProcessExit {
                 })
                 .collect();
             println!(
-                "{{\"ok\":true,\"tool\":\"ocr.read\",\"window\":{},\"count\":{},\"items\":[{}]}}",
-                json_string(&window),
+                "{{\"ok\":true,\"tool\":\"ocr.read\",\"source\":{},\"count\":{},\"items\":[{}]}}",
+                json_string(&source),
                 rows.len(),
                 rows.join(",")
             );

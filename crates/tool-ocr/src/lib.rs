@@ -32,6 +32,67 @@ pub fn read_window(endpoint: &str, window: &str, full: bool) -> Result<Vec<OcrIt
     parse_response(&body)
 }
 
+#[cfg(windows)]
+pub fn read_image(path: &str) -> Result<Vec<OcrItem>, String> {
+    use windows::core::HSTRING;
+    use windows::Graphics::Imaging::BitmapDecoder;
+    use windows::Media::Ocr::OcrEngine;
+    use windows::Storage::{FileAccessMode, StorageFile};
+
+    let file = pollster::block_on(StorageFile::GetFileFromPathAsync(&HSTRING::from(path)))
+        .map_err(|e| format!("open image: {e}"))?;
+    let stream = pollster::block_on(file.OpenAsync(FileAccessMode::Read))
+        .map_err(|e| format!("open stream: {e}"))?;
+    let decoder = pollster::block_on(BitmapDecoder::CreateAsync(&stream))
+        .map_err(|e| format!("decode image: {e}"))?;
+    let bitmap = pollster::block_on(decoder.GetSoftwareBitmapAsync())
+        .map_err(|e| format!("software bitmap: {e}"))?;
+    let engine = OcrEngine::TryCreateFromUserProfileLanguages()
+        .map_err(|e| format!("Windows OCR engine unavailable: {e}"))?;
+    let result = pollster::block_on(engine.RecognizeAsync(&bitmap))
+        .map_err(|e| format!("OCR recognize: {e}"))?;
+    let lines = result.Lines().map_err(|e| format!("OCR lines: {e}"))?;
+    let mut out = Vec::new();
+    for i in 0..lines.Size().unwrap_or(0) {
+        let line = match lines.GetAt(i) {
+            Ok(v) => v,
+            Err(_) => continue,
+        };
+        let text = line.Text().unwrap_or_default().to_string();
+        if text.trim().is_empty() {
+            continue;
+        }
+        let (x, y) = if let Ok(words) = line.Words() {
+            if words.Size().unwrap_or(0) > 0 {
+                if let Ok(word) = words.GetAt(0) {
+                    if let Ok(rect) = word.BoundingRect() {
+                        (rect.x as f64, rect.y as f64)
+                    } else {
+                        (0.0, 0.0)
+                    }
+                } else {
+                    (0.0, 0.0)
+                }
+            } else {
+                (0.0, 0.0)
+            }
+        } else {
+            (0.0, 0.0)
+        };
+        out.push(OcrItem {
+            text: text.trim().to_string(),
+            x,
+            y,
+        });
+    }
+    Ok(out)
+}
+
+#[cfg(not(windows))]
+pub fn read_image(_path: &str) -> Result<Vec<OcrItem>, String> {
+    Err("Windows OCR image backend unavailable on this platform".into())
+}
+
 fn parse_response(body: &str) -> Result<Vec<OcrItem>, String> {
     let value: Value = serde_json::from_str(body).map_err(|e| format!("ocr json: {e}"))?;
     if value.get("ok").and_then(Value::as_bool) != Some(true) {
