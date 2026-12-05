@@ -42,6 +42,11 @@ pub const DESKTOP: ToolSpec = ToolSpec {
     description: "Native Windows windows, focus, screenshot, UIA snapshot/click and guarded click.",
 };
 
+pub const BROWSER: ToolSpec = ToolSpec {
+    name: "browser",
+    description: "Minimal CDP tab listing and new-tab opening.",
+};
+
 pub fn json_escape(input: &str) -> String {
     let mut out = String::with_capacity(input.len() + 8);
     for ch in input.chars() {
@@ -85,6 +90,8 @@ pub fn usage() -> &'static str {
        ai-tool desktop focus --window <title>\n\
        ai-tool desktop uia --window <title> [--limit N]\n\
        ai-tool desktop uia-click --window <title> --name <element> [--yes]\n\
+       ai-tool browser tabs --port <n>\n\
+       ai-tool browser open --port <n> --url <url>\n\
      \n\
      All output is JSON. Errors go to stderr and use non-zero exit codes."
 }

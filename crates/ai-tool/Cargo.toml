@@ -15,3 +15,4 @@ ai-tool-download = { path = "../tool-download" }
 ai-tool-memory = { path = "../tool-memory" }
 ai-tool-ocr = { path = "../tool-ocr" }
 ai-tool-desktop = { path = "../tool-desktop" }
+ai-tool-browser = { path = "../tool-browser" }

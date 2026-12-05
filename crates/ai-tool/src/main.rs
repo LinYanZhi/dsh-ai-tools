@@ -3,7 +3,8 @@ use std::fs;
 use std::path::PathBuf;
 use std::process::ExitCode as ProcessExit;
 
-use ai_tool_core::{json_string, usage, ExitCode, DESKTOP, DOWNLOAD, FILES, MEMORY, OCR, VERSION};
+use ai_tool_core::{json_string, usage, ExitCode, BROWSER, DESKTOP, DOWNLOAD, FILES, MEMORY, OCR, VERSION};
+use ai_tool_browser;
 use ai_tool_desktop;
 use ai_tool_download;
 use ai_tool_files;
@@ -32,7 +33,7 @@ fn main() -> ProcessExit {
     match args[0].as_str() {
         "describe" => {
             println!(
-                "{{\"name\":\"ai-tool\",\"version\":{},\"tools\":[{{\"name\":{},\"description\":{}}},{{\"name\":{},\"description\":{}}},{{\"name\":{},\"description\":{}}},{{\"name\":{},\"description\":{}}},{{\"name\":{},\"description\":{}}}]}}",
+                "{{\"name\":\"ai-tool\",\"version\":{},\"tools\":[{{\"name\":{},\"description\":{}}},{{\"name\":{},\"description\":{}}},{{\"name\":{},\"description\":{}}},{{\"name\":{},\"description\":{}}},{{\"name\":{},\"description\":{}}},{{\"name\":{},\"description\":{}}}]}}",
                 json_string(VERSION),
                 json_string(FILES.name),
                 json_string(FILES.description),
@@ -43,7 +44,9 @@ fn main() -> ProcessExit {
                 json_string(OCR.name),
                 json_string(OCR.description),
                 json_string(DESKTOP.name),
-                json_string(DESKTOP.description)
+                json_string(DESKTOP.description),
+                json_string(BROWSER.name),
+                json_string(BROWSER.description)
             );
             ProcessExit::SUCCESS
         }
@@ -52,6 +55,7 @@ fn main() -> ProcessExit {
         "memory" => memory_command(&args[1..]),
         "ocr" => ocr_command(&args[1..]),
         "desktop" => desktop_command(&args[1..]),
+        "browser" => browser_command(&args[1..]),
         other => {
             eprintln!("unknown tool: {other}");
             ProcessExit::from(ExitCode::Usage as u8)
@@ -238,6 +242,69 @@ fn desktop_command(args: &[String]) -> ProcessExit {
         }
         _ => {
             eprintln!("desktop supports: windows [--limit N], click --x <n> --y <n> [--yes], screenshot --window <title> --out <path>, focus --window <title>, uia --window <title> [--limit N], uia-click --window <title> --name <element> [--yes]");
+            ProcessExit::from(ExitCode::Usage as u8)
+        }
+    }
+}
+
+fn browser_command(args: &[String]) -> ProcessExit {
+    let sub = args.first().map(String::as_str).unwrap_or("help");
+    let port = match arg_value(args, "--port").and_then(|v| v.parse::<u16>().ok()) {
+        Some(v) => v,
+        None => {
+            eprintln!("browser requires --port <cdp-port>");
+            return ProcessExit::from(ExitCode::Usage as u8);
+        }
+    };
+    match sub {
+        "tabs" => match ai_tool_browser::tabs(port) {
+            Ok(tabs) => {
+                let rows: Vec<String> = tabs
+                    .iter()
+                    .map(|t| {
+                        format!(
+                            "{{\"id\":{},\"title\":{},\"url\":{},\"ws\":{}}}",
+                            json_string(&t.id),
+                            json_string(&t.title),
+                            json_string(&t.url),
+                            json_string(&t.ws)
+                        )
+                    })
+                    .collect();
+                println!(
+                    "{{\"ok\":true,\"tool\":\"browser.tabs\",\"port\":{},\"count\":{},\"items\":[{}]}}",
+                    port,
+                    rows.len(),
+                    rows.join(",")
+                );
+                ProcessExit::SUCCESS
+            }
+            Err(error) => print_error(&format!("browser.tabs failed: {error}")),
+        },
+        "open" => {
+            let url = match arg_value(args, "--url") {
+                Some(v) => v,
+                None => {
+                    eprintln!("browser open requires --url <url>");
+                    return ProcessExit::from(ExitCode::Usage as u8);
+                }
+            };
+            match ai_tool_browser::open(port, &url) {
+                Ok(t) => {
+                    println!(
+                        "{{\"ok\":true,\"tool\":\"browser.open\",\"port\":{},\"id\":{},\"title\":{},\"url\":{}}}",
+                        port,
+                        json_string(&t.id),
+                        json_string(&t.title),
+                        json_string(&t.url)
+                    );
+                    ProcessExit::SUCCESS
+                }
+                Err(error) => print_error(&format!("browser.open failed: {error}")),
+            }
+        }
+        _ => {
+            eprintln!("browser supports: tabs --port <n>, open --port <n> --url <url>");
             ProcessExit::from(ExitCode::Usage as u8)
         }
     }

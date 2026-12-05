@@ -44,12 +44,13 @@
 - [ ] UIA action (invoke/toggle/set-value)
 - [ ] coordinate/DPI normalization
 
-## Phase 5 — Browser
+## Phase 5 — Browser (current)
 
-- [ ] CDP wrapper
-- [ ] reuse existing browser profile
-- [ ] no arbitrary JS by default
-- [ ] tab/screenshot/navigation primitives
+- [x] `browser tabs --port`
+- [x] `browser open --port --url`
+- [ ] CDP navigate/click via WebSocket
+- [ ] screenshot
+- [ ] reuse broker profiles without arbitrary JS
 
 ## Phase 6 — Business adapters
 
