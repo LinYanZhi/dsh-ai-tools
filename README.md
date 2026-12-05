@@ -92,6 +92,18 @@ ai-tool update --url https://example.com/ai-tool.exe --sha256 <hash>
 - [安全边界](SECURITY.md)
 - [变更记录](CHANGELOG.md)
 
+## GUI
+
+```powershell
+# 终端 1：内存模式执行器（不写事件文件）
+ai-tool serve --bind 127.0.0.1:8766 --token-file <token-file> --no-event-file
+
+# 终端 2：单文件控制台
+.\ai-tool-gui.exe
+```
+
+GUI 是 Tauri/WebView2 单文件；关闭即清空本次会话数据，不保存历史。当前 P0 只读，需要 `serve` 在运行。
+
 ## 安全
 
 - 默认不开放任意 shell。
