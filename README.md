@@ -17,7 +17,7 @@ The agent chooses and calls tools; the tool performs the operation.
 ## Status
 
 ```text
-MVP: files (find / stat / fingerprint / search), download (start / hash), memory (add / search / list / archive), OCR (window / image), desktop (windows / screenshot / focus / uia / uia-click / click), browser (tabs / open / navigate / screenshot / click), archive (zip / unzip), proxy (status)
+MVP: files (find / stat / fingerprint / search), download (start / hash), memory (add / search / list / archive), OCR (window / image), desktop (windows / screenshot / focus / uia / uia-click / click), browser (tabs / open / navigate / screenshot / click), archive (zip / unzip), proxy (status; FlClash read-only)
 Remote: ai-tool serve (token-authenticated, allowlisted subcommands; `--allow-shell` opt-in)
 Shell: ai-tool shell -- <command...> (raw cmd.exe; use only on disposable/sandbox targets)
 Update: ai-tool update --url <new.exe> --sha256 <hash> (staging + setup replace/restart)

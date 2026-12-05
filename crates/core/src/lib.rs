@@ -103,6 +103,9 @@ pub fn usage() -> &'static str {
        ai-tool dsh list [--home dsh0] [--web-port 3080]\n\
        ai-tool dsh rename --session <id> --title <text> [--home dsh0] [--yes]\n\
        ai-tool proxy status\n\
+       ai-tool proxy flclash status\n\
+       ai-tool proxy flclash subscriptions\n\
+       ai-tool proxy flclash nodes [--limit N]\n\
        ai-tool archive zip --root <dir> --out <zip>\n\
        ai-tool archive unzip --zip <zip> --out <dir>\n\
        ai-tool shell -- <command...> | --cmd <command>\n\
