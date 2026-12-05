@@ -143,8 +143,27 @@ fn desktop_command(args: &[String]) -> ProcessExit {
                 Err(error) => print_error(&format!("desktop.screenshot failed: {error}")),
             }
         }
+        "focus" => {
+            let window = match arg_value(args, "--window") {
+                Some(v) => v,
+                None => {
+                    eprintln!("desktop focus requires --window <title>");
+                    return ProcessExit::from(ExitCode::Usage as u8);
+                }
+            };
+            match ai_tool_desktop::focus_window(&window) {
+                Ok(()) => {
+                    println!(
+                        "{{\"ok\":true,\"tool\":\"desktop.focus\",\"window\":{}}}",
+                        json_string(&window)
+                    );
+                    ProcessExit::SUCCESS
+                }
+                Err(error) => print_error(&format!("desktop.focus failed: {error}")),
+            }
+        }
         _ => {
-            eprintln!("desktop supports: windows [--limit N], click --x <n> --y <n> [--yes], screenshot --window <title> --out <path>");
+            eprintln!("desktop supports: windows [--limit N], click --x <n> --y <n> [--yes], screenshot --window <title> --out <path>, focus --window <title>");
             ProcessExit::from(ExitCode::Usage as u8)
         }
     }

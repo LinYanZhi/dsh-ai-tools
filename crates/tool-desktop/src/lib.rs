@@ -295,6 +295,69 @@ pub fn screenshot_window(_title: &str, _out: &std::path::Path) -> Result<Screens
     Err("desktop screenshot is only implemented on Windows".into())
 }
 
+#[cfg(windows)]
+pub fn focus_window(title: &str) -> Result<(), String> {
+    use windows_sys::Win32::Foundation::{BOOL, HWND, LPARAM};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        EnumWindows, GetWindowTextLengthW, GetWindowTextW, IsWindowVisible, SetForegroundWindow,
+        ShowWindow, SW_RESTORE,
+    };
+
+    struct Search<'a> {
+        needle: &'a str,
+        found: Option<HWND>,
+    }
+
+    unsafe extern "system" fn callback(hwnd: HWND, lparam: LPARAM) -> BOOL {
+        let search = &mut *(lparam as *mut Search<'_>);
+        if search.found.is_some() {
+            return 0;
+        }
+        if IsWindowVisible(hwnd) == 0 {
+            return 1;
+        }
+        let len = GetWindowTextLengthW(hwnd);
+        if len <= 0 {
+            return 1;
+        }
+        let mut buf = vec![0u16; (len + 1) as usize];
+        let n = GetWindowTextW(hwnd, buf.as_mut_ptr(), buf.len() as i32);
+        if n <= 0 {
+            return 1;
+        }
+        let text = String::from_utf16_lossy(&buf[..n as usize]);
+        if text.to_lowercase().contains(search.needle) {
+            search.found = Some(hwnd);
+            return 0;
+        }
+        1
+    }
+
+    if title.trim().is_empty() {
+        return Err("window title must not be empty".into());
+    }
+    let mut search = Search {
+        needle: &title.to_lowercase(),
+        found: None,
+    };
+    unsafe {
+        EnumWindows(Some(callback), &mut search as *mut _ as LPARAM);
+    }
+    let hwnd = search.found.ok_or_else(|| format!("window not found: {title}"))?;
+    unsafe {
+        ShowWindow(hwnd, SW_RESTORE);
+        if SetForegroundWindow(hwnd) == 0 {
+            return Err("SetForegroundWindow rejected by Windows".into());
+        }
+    }
+    Ok(())
+}
+
+#[cfg(not(windows))]
+pub fn focus_window(_title: &str) -> Result<(), String> {
+    Err("desktop focus is only implemented on Windows".into())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
