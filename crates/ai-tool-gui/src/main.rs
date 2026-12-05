@@ -28,88 +28,116 @@ struct Call {
 #[derive(Clone, Copy)]
 struct Feature {
     name: &'static str,
+    title: &'static str,
     kind: &'static str,
     sub: &'static str,
+    desc: &'static str,
     example: &'static str,
 }
 
 const FEATURES: &[Feature] = &[
     Feature {
         name: "files",
+        title: "文件与目录",
         kind: "read",
         sub: "find / stat / fingerprint / search",
+        desc: "查找文件、读取详情、计算指纹、搜索文本内容。",
         example: "ai-tool files find --root C:\\workspace --name .md",
     },
     Feature {
         name: "download",
+        title: "下载与校验",
         kind: "read",
         sub: "start / hash",
+        desc: "后台下载文件，并计算 SHA-256 校验值。",
         example: "ai-tool download start --url <url> --out <file>",
     },
     Feature {
         name: "memory",
+        title: "记忆库",
         kind: "write",
         sub: "add / search / list / archive",
+        desc: "写入、检索、列出和归档跨会话记忆。",
         example: "ai-tool memory search --query <text>",
     },
     Feature {
         name: "ocr",
+        title: "文字识别",
         kind: "read",
         sub: "window / image",
+        desc: "识别指定窗口或图片中的文字及坐标。",
         example: "ai-tool ocr image --path <png>",
     },
     Feature {
         name: "desktop",
+        title: "桌面控制",
         kind: "danger",
         sub: "windows / screenshot / focus / uia / click",
+        desc: "枚举窗口、截图、聚焦、读取 UIA 控件并点击。",
         example: "ai-tool desktop windows",
     },
     Feature {
         name: "browser",
+        title: "浏览器控制",
         kind: "danger",
         sub: "tabs / open / navigate / screenshot / click",
+        desc: "通过 CDP 管理标签页、导航、截图和点击。",
         example: "ai-tool browser tabs --port 9222",
     },
     Feature {
         name: "archive",
+        title: "压缩与解压",
         kind: "write",
         sub: "zip / unzip",
+        desc: "创建 ZIP，并安全解压到指定目录。",
         example: "ai-tool archive zip --root <dir> --out <zip>",
     },
     Feature {
         name: "proxy",
+        title: "系统代理",
         kind: "read",
-        sub: "status（WinINET）",
+        sub: "status",
+        desc: "只读 Windows 系统代理开关、地址和 PAC。",
         example: "ai-tool proxy status",
     },
     Feature {
         name: "dsh",
+        title: "DSH 会话",
         kind: "write",
         sub: "list / rename",
+        desc: "列出本机 DSH 会话，或重命名会话。",
         example: "ai-tool dsh list --home dsh0",
     },
     Feature {
         name: "shell",
+        title: "原生命令",
         kind: "danger",
-        sub: "raw cmd.exe（仅 serve --allow-shell）",
+        sub: "raw cmd.exe（仅 --allow-shell）",
+        desc: "执行 cmd.exe；serve 默认不开放，需显式开关。",
         example: "ai-tool shell --cmd \"echo hi\"",
     },
     Feature {
         name: "serve",
+        title: "远程执行器",
         kind: "danger",
         sub: "health / events / run",
+        desc: "本地 HTTP 执行器，token 鉴权 + 子命令白名单。",
         example: "ai-tool serve --bind 127.0.0.1:8766 --no-event-file",
     },
     Feature {
         name: "update",
+        title: "自更新",
         kind: "danger",
         sub: "SHA-256 / setup / restart",
+        desc: "下载新 exe、校验 SHA-256，再通过 setup 替换。",
         example: "ai-tool update --url <exe> --sha256 <hash>",
     },
     Feature {
         name: "ai-tool-flclash",
+        title: "FlClash 适配器",
         kind: "adapter",
-        sub: "独立适配器 · status / subscriptions / nodes",
+        sub: "status / subscriptions / nodes",
+        desc: "独立只读适配器，读取 FlClash 订阅与节点。",
         example: "ai-tool-flclash status",
     },
 ];
@@ -165,27 +193,6 @@ impl Console {
         }
     }
 
-    fn tab(&self, index: usize, label: &'static str, cx: &mut Context<Self>) -> impl IntoElement {
-        let selected = self.tab == index;
-        div()
-            .id(("tab", index))
-            .h(px(38.))
-            .px(px(12.))
-            .flex()
-            .items_center()
-            .rounded(px(7.))
-            .cursor_pointer()
-            .text_size(px(13.))
-            .text_color(if selected { rgb(INK) } else { rgb(MUTED) })
-            .when(selected, |el| el.bg(rgb(0x2d2d2d)))
-            .hover(|style| style.bg(rgb(0x2a2a2a)))
-            .on_click(cx.listener(move |this, _event, _window, cx| {
-                this.tab = index;
-                cx.notify();
-            }))
-            .child(label)
-    }
-
     fn card(
         &self,
         label: &'static str,
@@ -219,18 +226,54 @@ impl Console {
             )
     }
 
-    fn header(&self, cx: &mut Context<Self>) -> impl IntoElement {
+    fn nav_item(
+        &self,
+        index: usize,
+        label: &'static str,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        let active = self.tab == index;
         div()
-            .h(px(56.))
+            .id(("nav", index))
+            .h(px(38.))
+            .mx(px(8.))
+            .px(px(10.))
             .flex()
             .items_center()
-            .gap(px(18.))
-            .px(px(18.))
-            .border_b_1()
-            .border_color(rgb(0x2d2d2d))
-            .bg(rgb(HEADER))
+            .gap(px(9.))
+            .rounded(px(7.))
+            .cursor_pointer()
+            .text_size(px(12.5))
+            .text_color(if active { rgb(INK) } else { rgb(MUTED) })
+            .when(active, |el| el.bg(rgb(0x2d2d2d)))
+            .hover(|style| style.bg(rgb(0x282828)))
+            .on_click(cx.listener(move |this, _, _, cx| {
+                this.tab = index;
+                cx.notify();
+            }))
             .child(
                 div()
+                    .w(px(3.))
+                    .h(px(15.))
+                    .rounded(px(2.))
+                    .bg(rgb(if active { ACCENT } else { 0x1b1b1b })),
+            )
+            .child(label)
+    }
+
+    fn sidebar(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .w(px(188.))
+            .h_full()
+            .flex()
+            .flex_col()
+            .bg(rgb(0x1b1b1b))
+            .border_r_1()
+            .border_color(rgb(0x2d2d2d))
+            .child(
+                div()
+                    .h(px(58.))
+                    .px(px(14.))
                     .flex()
                     .items_center()
                     .gap(px(9.))
@@ -248,25 +291,107 @@ impl Console {
                     )
                     .child(
                         div()
-                            .text_size(px(18.))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(rgb(INK))
-                            .child("ai-tool"),
-                    )
-                    .child(
-                        div()
-                            .text_size(px(10.))
-                            .text_color(rgb(DIM))
-                            .child("CONSOLE"),
+                            .flex()
+                            .flex_col()
+                            .child(
+                                div()
+                                    .text_size(px(15.))
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .child("ai-tool"),
+                            )
+                            .child(
+                                div()
+                                    .text_size(px(9.))
+                                    .text_color(rgb(DIM))
+                                    .child("CONSOLE"),
+                            ),
                     ),
             )
-            .child(self.tab(0, "概览", cx))
-            .child(self.tab(1, "功能", cx))
-            .child(self.tab(2, "调用", cx))
-            .child(self.tab(3, "连接", cx))
-            .child(self.tab(4, "权限", cx))
-            .child(self.tab(5, "关于", cx))
+            .child(
+                div()
+                    .mt(px(8.))
+                    .flex()
+                    .flex_col()
+                    .gap(px(2.))
+                    .child(self.nav_item(0, "概览", cx))
+                    .child(self.nav_item(1, "功能", cx))
+                    .child(self.nav_item(2, "调用", cx))
+                    .child(self.nav_item(3, "连接", cx))
+                    .child(self.nav_item(4, "权限", cx))
+                    .child(self.nav_item(5, "关于", cx)),
+            )
             .child(div().flex_1())
+            .child(
+                div()
+                    .p(px(14.))
+                    .border_t_1()
+                    .border_color(rgb(0x2d2d2d))
+                    .child(
+                        div()
+                            .text_size(px(9.))
+                            .text_color(rgb(DIM))
+                            .child("MEMORY ONLY")
+                            .child(
+                                div()
+                                    .mt(px(4.))
+                                    .text_size(px(9.5))
+                                    .text_color(rgb(DIM))
+                                    .child("v0.1.0 · GPUI"),
+                            )
+                            .child(
+                                div()
+                                    .mt(px(2.))
+                                    .text_size(px(9.5))
+                                    .text_color(if self.online { rgb(GREEN) } else { rgb(CORAL) })
+                                    .child(if self.online {
+                                        "● serve 在线"
+                                    } else {
+                                        "● serve 离线"
+                                    }),
+                            ),
+                    ),
+            )
+    }
+
+    fn topbar(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .h(px(48.))
+            .flex()
+            .items_center()
+            .px(px(20.))
+            .border_b_1()
+            .border_color(rgb(0x2d2d2d))
+            .bg(rgb(HEADER))
+            .child(
+                div()
+                    .text_size(px(12.))
+                    .text_color(rgb(MUTED))
+                    .child("本机执行面 · 只读观察"),
+            )
+            .child(div().flex_1())
+            .child(
+                div()
+                    .text_size(px(10.))
+                    .text_color(rgb(DIM))
+                    .border_1()
+                    .border_color(rgb(0x3a3a3a))
+                    .rounded(px(20.))
+                    .px(px(8.))
+                    .py(px(3.))
+                    .child("MEMORY ONLY"),
+            )
+            .child(div().w(px(12.)))
+            .child(
+                div()
+                    .text_size(px(11.))
+                    .text_color(if self.online { rgb(GREEN) } else { rgb(CORAL) })
+                    .child(if self.online {
+                        "● serve 在线"
+                    } else {
+                        "● serve 离线"
+                    }),
+            )
+            .child(div().w(px(12.)))
             .child(
                 div()
                     .id("pin")
@@ -288,27 +413,6 @@ impl Console {
                         cx.notify();
                     }))
                     .child(if self.pinned { "已置顶" } else { "置顶" }),
-            )
-            .child(
-                div()
-                    .text_size(px(10.))
-                    .text_color(rgb(DIM))
-                    .border_1()
-                    .border_color(rgb(0x3a3a3a))
-                    .rounded(px(20.))
-                    .px(px(8.))
-                    .py(px(3.))
-                    .child("MEMORY ONLY"),
-            )
-            .child(
-                div()
-                    .text_size(px(11.))
-                    .text_color(if self.online { rgb(GREEN) } else { rgb(CORAL) })
-                    .child(if self.online {
-                        "● serve 在线"
-                    } else {
-                        "● serve 离线"
-                    }),
             )
     }
 
@@ -406,16 +510,16 @@ impl Console {
     }
 
     fn feature_card(&self, feature: Feature, cx: &mut Context<Self>) -> impl IntoElement {
-        let color = match feature.kind {
-            "danger" => CORAL,
-            "write" => AMBER,
-            "adapter" => 0x9b8cff,
-            _ => GREEN,
+        let (kind_label, color) = match feature.kind {
+            "danger" => ("高危", CORAL),
+            "write" => ("写入", AMBER),
+            "adapter" => ("适配器", 0x9b8cff),
+            _ => ("只读", GREEN),
         };
         div()
             .id(feature.name)
             .cursor_pointer()
-            .w(px(310.))
+            .w(px(330.))
             .p(px(13.))
             .rounded(px(10.))
             .border_1()
@@ -432,10 +536,22 @@ impl Console {
                     .justify_between()
                     .child(
                         div()
-                            .text_size(px(14.))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(rgb(INK))
-                            .child(feature.name),
+                            .flex()
+                            .items_baseline()
+                            .gap(px(7.))
+                            .child(
+                                div()
+                                    .text_size(px(14.))
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(rgb(INK))
+                                    .child(feature.title),
+                            )
+                            .child(
+                                div()
+                                    .text_size(px(9.5))
+                                    .text_color(rgb(DIM))
+                                    .child(feature.name),
+                            ),
                     )
                     .child(
                         div()
@@ -446,7 +562,7 @@ impl Console {
                             .rounded(px(20.))
                             .px(px(6.))
                             .py(px(2.))
-                            .child(feature.kind),
+                            .child(kind_label),
                     ),
             )
             .child(
@@ -455,6 +571,13 @@ impl Console {
                     .text_size(px(10.5))
                     .text_color(rgb(MUTED))
                     .child(feature.sub),
+            )
+            .child(
+                div()
+                    .mt(px(6.))
+                    .text_size(px(11.))
+                    .text_color(rgb(0xd0d6e0))
+                    .child(feature.desc),
             )
             .child(
                 div()
@@ -1071,12 +1194,19 @@ impl Render for Console {
         let mut root = div()
             .size_full()
             .flex()
-            .flex_col()
             .bg(rgb(BG))
             .text_color(rgb(INK))
             .font_family("Segoe UI Variable Text")
-            .child(self.header(cx))
-            .child(div().flex_1().p(px(18.)).child(page));
+            .child(self.sidebar(cx))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w(px(0.))
+                    .flex()
+                    .flex_col()
+                    .child(self.topbar(cx))
+                    .child(div().flex_1().p(px(20.)).child(page)),
+            );
         if self.show_guide {
             root = root.child(self.guide(cx));
         }
@@ -1112,12 +1242,12 @@ fn link_button(label: &'static str, url: &'static str) -> impl IntoElement {
 
 #[cfg(windows)]
 fn set_topmost(window: &mut Window, pinned: bool) {
-    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+    use raw_window_handle::RawWindowHandle;
     use windows::Win32::Foundation::HWND;
     use windows::Win32::UI::WindowsAndMessaging::{
         SetWindowPos, HWND_NOTOPMOST, HWND_TOPMOST, SWP_NOMOVE, SWP_NOSIZE,
     };
-    let Ok(handle) = window.window_handle() else {
+    let Ok(handle) = <Window as raw_window_handle::HasWindowHandle>::window_handle(window) else {
         return;
     };
     let RawWindowHandle::Win32(handle) = handle.as_raw() else {
@@ -1195,7 +1325,7 @@ fn fetch_events() -> Option<(Vec<Call>, bool)> {
 fn main() {
     gpui_kit::application().run(|cx| {
         gpui_kit::init(cx);
-        gpui_kit::open_window(
+        let (handle, _) = gpui_kit::open_window(
             WindowOptions {
                 titlebar: Some(TitlebarOptions {
                     title: Some("ai-tool console".into()),
@@ -1210,6 +1340,13 @@ fn main() {
             },
         )
         .expect("open window");
+        cx.spawn(async move |cx| {
+            cx.background_executor()
+                .timer(Duration::from_millis(250))
+                .await;
+            let _ = handle.update(cx, |_, window, _| window.activate_window());
+        })
+        .detach();
         cx.activate(true);
     });
 }

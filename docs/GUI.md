@@ -4,6 +4,8 @@ Native GPUI console. Read-only P0; it never executes a command itself.
 
 ## Pages and data
 
+Left navigation: 概览 / 功能 / 调用 / 连接 / 权限 / 关于.
+
 ### 概览
 
 - Total calls, success rate, average duration, denied count.
