@@ -14,7 +14,7 @@ const TOOLS = [
 ];
 const ALLOWED = ["describe", "files", "download", "memory", "ocr", "desktop", "browser", "dsh", "update", "proxy", "archive"];
 
-const state = { tab: "overview", events: [], serveUp: false, filter: "", selected: null, busy: false };
+const state = { tab: "overview", events: [], serveUp: false, filter: "", filterStatus: "all", selected: null, busy: false, lastFirst: "" };
 const $ = (id) => document.getElementById(id);
 
 function esc(value) {
@@ -57,21 +57,73 @@ function renderStatus() {
   $("serve-dot").classList.toggle("on", state.serveUp);
   $("serve-text").textContent = state.serveUp ? "serve 在线" : "serve 离线";
   $("footer-conn").textContent = state.serveUp ? "已连接 127.0.0.1:8766" : "等待 serve…";
+  $("st-serve").textContent = state.serveUp ? "在线" : "离线";
+  $("st-serve").style.color = state.serveUp ? "var(--green)" : "var(--coral)";
+  $("st-policy").textContent = "只读观察";
+  $("st-events").textContent = state.events.length;
 }
 
-function renderOverview() {
+function sparkline(color) {
+  const pts = state.events.slice(-20);
+  if (pts.length < 2) return "";
+  const max = Math.max(...pts.map((e) => Number(e.duration_ms) || 1), 1);
+  const d = pts.map((e, i) => {
+    const x = (i / (pts.length - 1)) * 80 + 2;
+    const y = 26 - (Number(e.duration_ms) / max) * 20;
+    return `${i ? "L" : "M"}${x.toFixed(1)},${y.toFixed(1)}`;
+  }).join(" ");
+  return `<svg viewBox="0 0 84 30" fill="none"><path d="${d}" stroke="${color}" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round" opacity=".9"/></svg>`;
+}
+
+function renderKpi() {
   const s = stats();
   const rate = s.calls ? (s.ok * 100 / s.calls).toFixed(1) : "100.0";
   const cards = [
-    ["调用总数", s.calls, "本次会话", "var(--cyan)"],
-    ["成功率", rate + "%", `${s.ok} 成功 / ${s.failed} 失败`, "var(--green)"],
-    ["平均耗时", s.avg + " ms", `峰值 ${s.max} ms`, "var(--amber)"],
-    ["拒绝", s.denied, "权限或白名单", "var(--coral)"],
+    ["调用总数", s.calls, "本次会话", "var(--cyan)", sparkline("#62d2ff")],
+    ["成功率", rate + "%", `${s.ok} 成功 / ${s.failed} 失败`, "var(--green)", sparkline("#58d9a4")],
+    ["平均耗时", s.avg + " ms", `峰值 ${s.max} ms`, "var(--amber)", sparkline("#e9b45b")],
+    ["拒绝", s.denied, "权限或白名单", "var(--coral)", sparkline("#f07d7d")],
   ];
-  $("cards").innerHTML = cards.map(([label, value, sub, color]) =>
-    `<div class="card" style="--accent:${color}"><div class="card-label">${label}</div><div class="card-value">${value}</div><div class="card-sub">${sub}</div></div>`
+  $("kpi-grid").innerHTML = cards.map(([label, value, sub, color, line]) =>
+    `<div class="kpi" style="--accent:${color}"><div class="label">${label}</div><div class="value">${value}</div><div class="sub">${sub}</div>${line}</div>`
   ).join("");
-  const recent = state.events.slice(-14).reverse();
+}
+
+function renderChart() {
+  const svg = $("chart");
+  const pts = state.events.slice(-30);
+  $("chart-empty").classList.toggle("hide", pts.length > 0);
+  svg.innerHTML = "";
+  if (!pts.length) return;
+  const w = 700, h = 180, pad = 12;
+  const max = Math.max(...pts.map((e) => Number(e.duration_ms) || 1), 1);
+  const x = (i) => pad + (i / Math.max(1, pts.length - 1)) * (w - pad * 2);
+  const y = (v) => h - pad - (v / max) * (h - pad * 2);
+  const line = pts.map((e, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(Number(e.duration_ms) || 0).toFixed(1)}`).join(" ");
+  const area = `${line} L${x(pts.length - 1).toFixed(1)},${h - pad} L${x(0).toFixed(1)},${h - pad} Z`;
+  const grid = [0.25, 0.5, 0.75].map((r) => `<line x1="${pad}" x2="${w - pad}" y1="${(h * r).toFixed(0)}" y2="${(h * r).toFixed(0)}" stroke="#1c2531" stroke-width="1"/>`).join("");
+  const dots = pts.map((e, i) =>
+    `<circle cx="${x(i).toFixed(1)}" cy="${y(Number(e.duration_ms) || 0).toFixed(1)}" r="2.8" fill="${e.ok ? "#58d9a4" : e.error_class === "denied" ? "#e9b45b" : "#f07d7d"}" stroke="#0f141b" stroke-width="1.5"/>`
+  ).join("");
+  svg.innerHTML = `<defs><linearGradient id="area" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#62d2ff" stop-opacity=".18"/><stop offset="1" stop-color="#62d2ff" stop-opacity="0"/></linearGradient></defs>${grid}<path d="${area}" fill="url(#area)"/><path d="${line}" fill="none" stroke="#62d2ff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>${dots}<text x="${pad}" y="12" fill="#4f5b6c" font-size="9">峰值 ${max} ms</text><text x="${pad}" y="${h - 1}" fill="#4f5b6c" font-size="9">最近 ${pts.length} 次调用</text>`;
+}
+
+function renderHeat() {
+  const counts = new Map();
+  for (const e of state.events) counts.set(e.tool, (counts.get(e.tool) || 0) + 1);
+  const list = [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6);
+  const max = Math.max(...list.map((x) => x[1]), 1);
+  $("tool-heat").innerHTML = list.length
+    ? list.map(([name, n]) => `<div class="heat-row"><span>${esc(name)}</span><div class="heat-bar"><i style="width:${(n / max * 100).toFixed(0)}%"></i></div><b>${n}</b></div>`).join("")
+    : '<div class="empty-inline">暂无调用</div>';
+}
+
+function renderOverview() {
+  renderKpi();
+  renderChart();
+  renderStatus();
+  renderHeat();
+  const recent = state.events.slice(-12).reverse();
   $("recent-body").innerHTML = recent.map((e) =>
     `<tr><td class="time">${timeOf(e.ts)}</td><td class="tool">${esc(e.tool)}</td><td>${status(e)}</td><td>${e.duration_ms} ms</td><td class="args">${esc(e.args || "—")}</td></tr>`
   ).join("");
@@ -82,45 +134,42 @@ function renderTools() {
   const last = lastByTool();
   $("tools-body").innerHTML = TOOLS.map(([name, kind, desc]) => {
     const e = last.get(name);
-    return `<tr><td class="tool">${esc(name)}</td><td>${danger(kind)}</td><td class="args">${esc(desc)}</td>` +
+    return `<tr><td class="tool">${esc(name)}</td><td>${danger(kind)}</td><td>${esc(desc)}</td>` +
       `<td>${e ? status(e) : '<span class="chip muted">未调用</span>'}</td><td>${e ? e.duration_ms + " ms" : "—"}</td></tr>`;
   }).join("");
 }
 
 function filteredEvents() {
   const q = state.filter.trim().toLowerCase();
-  const list = state.events.slice().reverse().filter((e) =>
-    !q || String(e.tool).toLowerCase().includes(q) || String(e.args || "").toLowerCase().includes(q)
-  );
-  return list.slice(0, 400);
+  return state.events.slice().reverse().filter((e) => {
+    if (state.filterStatus === "ok" && !e.ok) return false;
+    if (state.filterStatus === "denied" && e.error_class !== "denied") return false;
+    if (state.filterStatus === "bad" && (e.ok || e.error_class === "denied")) return false;
+    return !q || String(e.tool).toLowerCase().includes(q) || String(e.args || "").toLowerCase().includes(q);
+  }).slice(0, 400);
 }
 
 function renderCalls() {
   const list = filteredEvents();
   $("call-count").textContent = list.length + " 条";
+  if (state.selected == null && list.length) state.selected = 0;
   $("calls-body").innerHTML = list.map((e, i) =>
-    `<tr data-i="${i}" style="cursor:pointer"><td class="time">${timeOf(e.ts)}</td><td class="tool">${esc(e.tool)}</td><td class="args">${esc(e.args || "—")}</td><td>${status(e)}</td><td>${e.duration_ms} ms</td><td>${e.code}</td></tr>`
+    `<tr data-i="${i}" class="${i === 0 ? "latest" : ""}"><td class="time">${timeOf(e.ts)}</td><td class="tool">${esc(e.tool)}</td><td class="args">${esc(e.args || "—")}</td><td>${status(e)}</td><td>${e.duration_ms} ms</td><td>${e.code}</td></tr>`
   ).join("");
+  $("calls-empty").classList.toggle("show", list.length === 0);
   const d = $("detail");
-  if (state.selected == null || !list[state.selected]) { d.hidden = true; return; }
+  if (state.selected == null || !list[state.selected]) {
+    d.innerHTML = '<div class="empty-inline">选择一条调用查看详情</div>';
+    return;
+  }
   const e = list[state.selected];
-  d.hidden = false;
   d.innerHTML = `<h3>调用详情 ${status(e)}</h3><div class="kv"><b>工具</b><span>${esc(e.tool)}</span><b>参数</b><span>${esc(e.args || "—")}</span><b>耗时</b><span>${e.duration_ms} ms</span><b>退出码</b><span>${e.code}</span><b>错误</b><span>${esc(e.error_class || "—")}</span><b>时间</b><span>${esc(e.ts)}</span></div>`;
 }
-
 function renderPermissions() {
-  $("allow-list").innerHTML = ALLOWED.map((x) => `<div><code>${esc(x)}</code></div>`).join("");
-  $("boundary-list").innerHTML = [
-    "serve 默认绑定 127.0.0.1，token 鉴权",
-    "GUI 只读；不直接执行命令、不改权限",
-    "参数中的 --token / --password / --secret / --key 已脱敏",
-    "事件只在 serve 内存环中；GUI 关闭即清空",
-    "下一阶段才开放开关，且需要二次确认与审计",
-  ].map((x) => `<div>${esc(x)}</div>`).join("");
+  $("allow-list").innerHTML = ALLOWED.map((x) => `<div><code>${esc(x)}</code><span class="chip ok">允许</span></div>`).join("");
 }
 
 function render() {
-  renderStatus();
   renderOverview(); renderTools(); renderCalls(); renderPermissions();
   $("footer-events").textContent = state.events.length + " 事件";
 }
@@ -163,6 +212,14 @@ document.addEventListener("DOMContentLoaded", () => {
     const btn = ev.target.closest(".tab");
     if (btn) setTab(btn.dataset.tab);
   });
+  $("filters").addEventListener("click", (ev) => {
+    const btn = ev.target.closest(".filter");
+    if (!btn) return;
+    state.filterStatus = btn.dataset.status;
+    document.querySelectorAll(".filter").forEach((b) => b.classList.toggle("active", b === btn));
+    state.selected = null;
+    renderCalls();
+  });
   $("filter").addEventListener("input", (ev) => { state.filter = ev.target.value; state.selected = null; renderCalls(); });
   $("calls-body").addEventListener("click", (ev) => {
     const tr = ev.target.closest("tr[data-i]");
@@ -170,6 +227,7 @@ document.addEventListener("DOMContentLoaded", () => {
     state.selected = Number(tr.dataset.i);
     renderCalls();
   });
+  document.querySelectorAll("[data-go]").forEach((b) => b.addEventListener("click", () => setTab(b.dataset.go)));
   setTab("overview");
   refresh();
   setInterval(refresh, 800);
