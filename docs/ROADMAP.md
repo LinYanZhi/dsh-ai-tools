@@ -33,10 +33,11 @@
 
 - [x] `ocr read --window` via local desktop-vision sidecar
 - [x] `desktop windows` native Win32 enumeration
+- [x] `desktop click` guarded (dry-run by default, `--yes` to execute)
 - [x] text + coordinates output
 - [ ] native Rust OCR backend (Windows OCR / ONNX)
 - [ ] `--image` input
-- [ ] screenshot / UIA / click
+- [ ] screenshot / UIA / window-bound click
 - [ ] coordinate/DPI normalization
 
 ## Phase 5 — Browser

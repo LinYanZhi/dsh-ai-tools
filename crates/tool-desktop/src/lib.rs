@@ -74,6 +74,47 @@ pub fn list_windows(_limit: usize) -> Vec<WindowInfo> {
     Vec::new()
 }
 
+#[cfg(windows)]
+pub fn click_at(x: i32, y: i32, execute: bool) -> Result<(), String> {
+    use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
+        mouse_event, MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP,
+    };
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        GetSystemMetrics, SetCursorPos, SM_CXSCREEN, SM_CYSCREEN, SM_XVIRTUALSCREEN,
+        SM_YVIRTUALSCREEN,
+    };
+
+    let (left, top, width, height) = unsafe {
+        (
+            GetSystemMetrics(SM_XVIRTUALSCREEN),
+            GetSystemMetrics(SM_YVIRTUALSCREEN),
+            GetSystemMetrics(SM_CXSCREEN),
+            GetSystemMetrics(SM_CYSCREEN),
+        )
+    };
+    if x < left || y < top || x >= left + width || y >= top + height {
+        return Err(format!(
+            "point ({x},{y}) is outside virtual screen ({left},{top},{width},{height})"
+        ));
+    }
+    if !execute {
+        return Ok(());
+    }
+    unsafe {
+        if SetCursorPos(x, y) == 0 {
+            return Err("SetCursorPos failed".into());
+        }
+        mouse_event(MOUSEEVENTF_LEFTDOWN, 0, 0, 0, 0);
+        mouse_event(MOUSEEVENTF_LEFTUP, 0, 0, 0, 0);
+    }
+    Ok(())
+}
+
+#[cfg(not(windows))]
+pub fn click_at(_x: i32, _y: i32, _execute: bool) -> Result<(), String> {
+    Err("desktop click is only implemented on Windows".into())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -83,5 +124,10 @@ mod tests {
         // On non-Windows this returns empty; on Windows just ensure no panic.
         let _ = list_windows(5);
         let _ = list_windows(0);
+    }
+
+    #[test]
+    fn dry_run_click_does_not_execute() {
+        assert!(click_at(0, 0, false).is_ok());
     }
 }

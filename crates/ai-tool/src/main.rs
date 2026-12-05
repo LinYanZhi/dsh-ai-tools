@@ -61,33 +61,64 @@ fn main() -> ProcessExit {
 
 fn desktop_command(args: &[String]) -> ProcessExit {
     let sub = args.first().map(String::as_str).unwrap_or("help");
-    if sub != "windows" {
-        eprintln!("desktop supports: windows [--limit N]");
-        return ProcessExit::from(ExitCode::Usage as u8);
+    match sub {
+        "windows" => {
+            let limit = arg_value(args, "--limit")
+                .and_then(|v| v.parse::<usize>().ok())
+                .unwrap_or(100);
+            let items = ai_tool_desktop::list_windows(limit);
+            let rows: Vec<String> = items
+                .iter()
+                .map(|w| {
+                    format!(
+                        "{{\"title\":{},\"left\":{},\"top\":{},\"width\":{},\"height\":{}}}",
+                        json_string(&w.title),
+                        w.left,
+                        w.top,
+                        w.width,
+                        w.height
+                    )
+                })
+                .collect();
+            println!(
+                "{{\"ok\":true,\"tool\":\"desktop.windows\",\"count\":{},\"items\":[{}]}}",
+                rows.len(),
+                rows.join(",")
+            );
+            ProcessExit::SUCCESS
+        }
+        "click" => {
+            let x = match arg_value(args, "--x").and_then(|v| v.parse::<i32>().ok()) {
+                Some(v) => v,
+                None => {
+                    eprintln!("desktop click requires --x <n> --y <n>");
+                    return ProcessExit::from(ExitCode::Usage as u8);
+                }
+            };
+            let y = match arg_value(args, "--y").and_then(|v| v.parse::<i32>().ok()) {
+                Some(v) => v,
+                None => {
+                    eprintln!("desktop click requires --x <n> --y <n>");
+                    return ProcessExit::from(ExitCode::Usage as u8);
+                }
+            };
+            let execute = args.iter().any(|v| v == "--yes");
+            match ai_tool_desktop::click_at(x, y, execute) {
+                Ok(()) => {
+                    println!(
+                        "{{\"ok\":true,\"tool\":\"desktop.click\",\"x\":{},\"y\":{},\"executed\":{}}}",
+                        x, y, execute
+                    );
+                    ProcessExit::SUCCESS
+                }
+                Err(error) => print_error(&format!("desktop.click failed: {error}")),
+            }
+        }
+        _ => {
+            eprintln!("desktop supports: windows [--limit N], click --x <n> --y <n> [--yes]");
+            ProcessExit::from(ExitCode::Usage as u8)
+        }
     }
-    let limit = arg_value(args, "--limit")
-        .and_then(|v| v.parse::<usize>().ok())
-        .unwrap_or(100);
-    let items = ai_tool_desktop::list_windows(limit);
-    let rows: Vec<String> = items
-        .iter()
-        .map(|w| {
-            format!(
-                "{{\"title\":{},\"left\":{},\"top\":{},\"width\":{},\"height\":{}}}",
-                json_string(&w.title),
-                w.left,
-                w.top,
-                w.width,
-                w.height
-            )
-        })
-        .collect();
-    println!(
-        "{{\"ok\":true,\"tool\":\"desktop.windows\",\"count\":{},\"items\":[{}]}}",
-        rows.len(),
-        rows.join(",")
-    );
-    ProcessExit::SUCCESS
 }
 
 fn ocr_command(args: &[String]) -> ProcessExit {
