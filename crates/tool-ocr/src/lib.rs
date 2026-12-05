@@ -74,7 +74,7 @@ pub fn read_image(path: &str) -> Result<Vec<OcrItem>, String> {
             if words.Size().unwrap_or(0) > 0 {
                 if let Ok(word) = words.GetAt(0) {
                     if let Ok(rect) = word.BoundingRect() {
-                        (rect.x as f64, rect.y as f64)
+                        (rect.X as f64, rect.Y as f64)
                     } else {
                         (0.0, 0.0)
                     }
