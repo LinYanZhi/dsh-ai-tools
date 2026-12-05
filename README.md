@@ -31,6 +31,8 @@ It is deliberately visible, allowlisted and uninstallable; it is not a stealth p
 
 This is a **generic public toolbox**. Company-specific business adapters must live in a separate private repository.
 
+Policy: [Rust-first](docs/RUST-FIRST.md) and [reusable script registry](docs/JS-REGISTRY.md).
+
 ## Build
 
 ```bash
