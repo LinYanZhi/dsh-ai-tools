@@ -67,6 +67,7 @@ fn main() -> ProcessExit {
             }
             Err(error) => print_error(&format!("dsh failed: {error}")),
         },
+        "shell" => shell_command(&args[1..]),
         "serve" => serve_command(&args[1..]),
         other => {
             eprintln!("unknown tool: {other}");
@@ -259,6 +260,43 @@ fn desktop_command(args: &[String]) -> ProcessExit {
     }
 }
 
+fn shell_command(args: &[String]) -> ProcessExit {
+    let command = if let Some(pos) = args.iter().position(|v| v == "--") {
+        args.get(pos + 1..).unwrap_or(&[]).to_vec()
+    } else if let Some(cmd) = arg_value(args, "--cmd") {
+        vec![cmd]
+    } else {
+        eprintln!("shell requires -- <command...> or --cmd <command>");
+        return ProcessExit::from(ExitCode::Usage as u8);
+    };
+    if command.is_empty() {
+        eprintln!("shell command is empty");
+        return ProcessExit::from(ExitCode::Usage as u8);
+    }
+    let output = std::process::Command::new("cmd.exe")
+        .arg("/C")
+        .args(&command)
+        .output();
+    match output {
+        Ok(out) => {
+            let value = serde_json::json!({
+                "ok": out.status.success(),
+                "tool": "shell",
+                "code": out.status.code().unwrap_or(-1),
+                "stdout": String::from_utf8_lossy(&out.stdout),
+                "stderr": String::from_utf8_lossy(&out.stderr)
+            });
+            println!("{value}");
+            if out.status.success() {
+                ProcessExit::SUCCESS
+            } else {
+                ProcessExit::from(ExitCode::Error as u8)
+            }
+        }
+        Err(error) => print_error(&format!("shell failed: {error}")),
+    }
+}
+
 fn serve_command(args: &[String]) -> ProcessExit {
     let bind = arg_value(args, "--bind").unwrap_or_else(|| "127.0.0.1:8766".to_string());
     let token = match arg_value(args, "--token-file") {
@@ -273,20 +311,22 @@ fn serve_command(args: &[String]) -> ProcessExit {
     if token.len() < 16 {
         return print_error("serve requires --token-file or AI_TOOL_TOKEN (min 16 chars)");
     }
+    let allow_shell = args.iter().any(|v| v == "--allow-shell");
     let listener = match TcpListener::bind(&bind) {
         Ok(v) => v,
         Err(error) => return print_error(&format!("serve bind {bind} failed: {error}")),
     };
     println!(
-        "{{\"ok\":true,\"tool\":\"serve\",\"bind\":{},\"state\":\"listening\"}}",
-        json_string(&bind)
+        "{{\"ok\":true,\"tool\":\"serve\",\"bind\":{},\"allow_shell\":{},\"state\":\"listening\"}}",
+        json_string(&bind),
+        allow_shell
     );
     for stream in listener.incoming() {
         match stream {
             Ok(mut stream) => {
                 let _ = stream.set_read_timeout(Some(std::time::Duration::from_secs(30)));
                 let _ = stream.set_write_timeout(Some(std::time::Duration::from_secs(30)));
-                let response = handle_http(&mut stream, &token);
+                let response = handle_http(&mut stream, &token, allow_shell);
                 let _ = write_http(&mut stream, &response);
             }
             Err(_) => continue,
@@ -321,7 +361,7 @@ fn write_http(stream: &mut std::net::TcpStream, response: &HttpResponse) -> std:
     stream.flush()
 }
 
-fn handle_http(stream: &mut std::net::TcpStream, token: &str) -> HttpResponse {
+fn handle_http(stream: &mut std::net::TcpStream, token: &str, allow_shell: bool) -> HttpResponse {
     let mut raw = Vec::new();
     let mut buf = [0u8; 4096];
     let header_end;
@@ -408,7 +448,7 @@ fn handle_http(stream: &mut std::net::TcpStream, token: &str) -> HttpResponse {
             };
         }
     };
-    if !serve_allowed(&args) {
+    if !serve_allowed(&args, allow_shell) {
         return HttpResponse {
             status: 400,
             body: "{\"ok\":false,\"error\":\"command not allowed\"}".into(),
@@ -440,16 +480,19 @@ fn handle_http(stream: &mut std::net::TcpStream, token: &str) -> HttpResponse {
     }
 }
 
-fn serve_allowed(args: &[String]) -> bool {
+fn serve_allowed(args: &[String], allow_shell: bool) -> bool {
     let Some(first) = args.first().map(String::as_str) else {
         return false;
     };
-    if args.len() > 64 {
+    if args.len() > 128 {
         return false;
+    }
+    if first == "shell" {
+        return allow_shell;
     }
     matches!(
         first,
-        "describe" | "files" | "download" | "memory" | "ocr" | "desktop" | "browser"
+        "describe" | "files" | "download" | "memory" | "ocr" | "desktop" | "browser" | "dsh"
     )
 }
 

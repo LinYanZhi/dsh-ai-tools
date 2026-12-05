@@ -2,7 +2,7 @@
 setlocal
 cd /d "%~dp0"
 echo Starting ai-tool sandbox bootstrap...
-ai-tool-setup.exe install --yes
+ai-tool-setup.exe install --yes --allow-shell
 if errorlevel 1 (
   echo.
   echo Bootstrap failed. See the console output above.

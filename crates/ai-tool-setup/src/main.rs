@@ -109,6 +109,7 @@ fn install(args: &[String]) -> ExitCode {
         .and_then(|v| v.parse::<u16>().ok())
         .unwrap_or(8766);
     let no_start = args.iter().any(|v| v == "--no-start");
+    let allow_shell = args.iter().any(|v| v == "--allow-shell");
     let current = match std::env::current_exe() {
         Ok(v) => v,
         Err(error) => {
@@ -153,15 +154,19 @@ fn install(args: &[String]) -> ExitCode {
     let mut started = false;
     if !no_start {
         let spawn = |flags: Option<u32>| -> std::io::Result<std::process::Child> {
+            let mut serve_args = vec![
+                "serve".to_string(),
+                "--bind".to_string(),
+                format!("0.0.0.0:{port}"),
+                "--token-file".to_string(),
+                token_file.to_string_lossy().to_string(),
+            ];
+            if allow_shell {
+                serve_args.push("--allow-shell".to_string());
+            }
             let mut command = Command::new(&installed);
             command
-                .args([
-                    "serve",
-                    "--bind",
-                    &format!("0.0.0.0:{port}"),
-                    "--token-file",
-                    &token_file.to_string_lossy(),
-                ])
+                .args(&serve_args)
                 .stdin(Stdio::null())
                 .stdout(Stdio::null())
                 .stderr(Stdio::null());
@@ -194,11 +199,12 @@ fn install(args: &[String]) -> ExitCode {
     }
 
     let result = format!(
-        "{{\"ok\":true,\"tool\":\"setup.install\",\"target\":{},\"binary\":{},\"token_file\":{},\"port\":{},\"started\":{},\"pid\":{}}}",
+        "{{\"ok\":true,\"tool\":\"setup.install\",\"target\":{},\"binary\":{},\"token_file\":{},\"port\":{},\"allow_shell\":{},\"started\":{},\"pid\":{}}}",
         jstr(&target.to_string_lossy()),
         jstr(&installed.to_string_lossy()),
         jstr(&token_file.to_string_lossy()),
         port,
+        allow_shell,
         started,
         pid
     );
