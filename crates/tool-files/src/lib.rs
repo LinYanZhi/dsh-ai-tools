@@ -118,3 +118,49 @@ pub fn now_unix() -> u64 {
         .unwrap_or_default()
         .as_secs()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Write;
+
+    fn temp_dir(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "ai-tool-test-{}-{}-{}",
+            name,
+            std::process::id(),
+            now_unix()
+        ));
+        fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn find_matches_name_and_reports_path() {
+        let dir = temp_dir("find");
+        let nested = dir.join("nested");
+        fs::create_dir_all(&nested).unwrap();
+        let file = nested.join("hello.txt");
+        let mut f = File::create(&file).unwrap();
+        f.write_all(b"hello").unwrap();
+
+        let found = find(&dir, "hello", 10).unwrap();
+        assert_eq!(found.len(), 1);
+        assert!(found[0].ends_with("hello.txt"));
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn fingerprint_changes_with_content() {
+        let dir = temp_dir("fingerprint");
+        let a = dir.join("a.bin");
+        let b = dir.join("b.bin");
+        fs::write(&a, b"abc").unwrap();
+        fs::write(&b, b"abd").unwrap();
+        let ha = fingerprint(&a).unwrap();
+        let hb = fingerprint(&b).unwrap();
+        assert_ne!(ha, hb);
+        fs::remove_dir_all(&dir).unwrap();
+    }
+}
+

@@ -9,12 +9,14 @@
 - [ ] `files search` (content search)
 - [ ] path allowlist + audit log
 
-## Phase 2 — Download
+## Phase 2 — Download (current)
 
-- [ ] resumable HTTP download
-- [ ] checksum verification
+- [x] HTTP download to temp file
+- [x] SHA-256 verification
+- [x] atomic rename
+- [x] `download hash`
+- [ ] resumable download
 - [ ] progress events
-- [ ] safe temp-file + atomic rename
 
 ## Phase 3 — Memory
 

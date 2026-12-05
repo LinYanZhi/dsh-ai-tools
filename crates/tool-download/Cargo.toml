@@ -1,0 +1,13 @@
+[package]
+name = "ai-tool-download"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+ai-tool-core = { path = "../core" }
+sha2 = "0.10"
+ureq = "2.12"
+
+[lib]
+path = "src/lib.rs"

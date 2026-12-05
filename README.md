@@ -17,8 +17,8 @@ The agent chooses and calls tools; the tool performs the operation.
 ## Status
 
 ```text
-MVP: files (find / stat / fingerprint)
-Next: download, memory
+MVP: files (find / stat / fingerprint), download (start / hash)
+Next: memory
 Later: ocr, desktop/UIA, browser, business adapters
 ```
 
