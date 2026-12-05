@@ -70,6 +70,13 @@
 - [ ] detect inherited sandbox/host proxy before browser automation
 - [ ] never assume proxy is reachable from the target
 
+## Phase 9 — Specialized adapters
+
+- [x] `ai-tool-flclash` (separate binary, read-only subscriptions/nodes/status)
+- [ ] `ai-tool-flclash` node select / speedtest / core on-off / subscription update (UI automation)
+- [ ] adapter discovery/version contract
+- [ ] keep adapters out of the generic `ai-tool` binary
+
 ## Phase 8 — Business adapters
 
 Private repository only. Public repo must stay generic.

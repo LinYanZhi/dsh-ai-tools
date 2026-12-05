@@ -36,7 +36,6 @@ dependencies = [
  "base64",
  "hmac",
  "serde_json",
- "serde_yaml",
  "sha2",
  "ureq",
  "uuid",
@@ -85,6 +84,14 @@ dependencies = [
 [[package]]
 name = "ai-tool-files"
 version = "0.1.0"
+
+[[package]]
+name = "ai-tool-flclash"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+ "serde_yaml",
+]
 
 [[package]]
 name = "ai-tool-memory"

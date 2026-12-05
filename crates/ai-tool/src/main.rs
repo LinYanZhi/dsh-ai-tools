@@ -16,7 +16,6 @@ use ai_tool_memory;
 use ai_tool_ocr;
 
 mod dsh;
-mod flclash;
 pub(crate) mod proxy;
 
 fn arg_value(args: &[String], key: &str) -> Option<String> {
@@ -618,33 +617,8 @@ fn proxy_command(args: &[String]) -> ProcessExit {
             }
             Err(error) => print_error(&format!("proxy.status failed: {error}")),
         },
-        "flclash" => {
-            let action = args.get(1).map(String::as_str).unwrap_or("status");
-            let result = match action {
-                "status" => flclash::status(),
-                "subscriptions" => flclash::subscriptions(),
-                "nodes" => {
-                    let limit = arg_value(args, "--limit")
-                        .and_then(|v| v.parse::<usize>().ok())
-                        .unwrap_or(100)
-                        .min(2000);
-                    flclash::nodes(limit)
-                }
-                _ => {
-                    eprintln!("proxy flclash supports: status | subscriptions | nodes [--limit N]");
-                    return ProcessExit::from(ExitCode::Usage as u8);
-                }
-            };
-            match result {
-                Ok(value) => {
-                    println!("{value}");
-                    ProcessExit::SUCCESS
-                }
-                Err(error) => print_error(&format!("proxy.flclash failed: {error}")),
-            }
-        }
         _ => {
-            eprintln!("proxy supports: status | flclash status/subscriptions/nodes");
+            eprintln!("proxy supports: status");
             ProcessExit::from(ExitCode::Usage as u8)
         }
     }
