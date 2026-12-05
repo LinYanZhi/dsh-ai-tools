@@ -23,8 +23,8 @@ pub fn zip_dir(root: &Path, out: &Path) -> Result<ArchiveReport, String> {
             fs::create_dir_all(parent).map_err(|e| format!("create out dir: {e}"))?;
         }
     }
-    let out_abs = fs::canonicalize(out).unwrap_or_else(|_| out.to_path_buf());
     let file = File::create(out).map_err(|e| format!("create zip: {e}"))?;
+    let out_abs = fs::canonicalize(out).unwrap_or_else(|_| out.to_path_buf());
     let mut zip = ZipWriter::new(file);
     let options = SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
     let mut files = 0usize;

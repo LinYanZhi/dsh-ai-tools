@@ -48,23 +48,21 @@ fn main() -> ProcessExit {
 
     match args[0].as_str() {
         "describe" => {
+            let tools = [FILES, DOWNLOAD, MEMORY, OCR, DESKTOP, BROWSER, ARCHIVE];
+            let rendered: Vec<String> = tools
+                .iter()
+                .map(|tool| {
+                    format!(
+                        "{{\"name\":{},\"description\":{}}}",
+                        json_string(tool.name),
+                        json_string(tool.description)
+                    )
+                })
+                .collect();
             println!(
-                "{{\"name\":\"ai-tool\",\"version\":{},\"tools\":[{{\"name\":{},\"description\":{}}},{{\"name\":{},\"description\":{}}},{{\"name\":{},\"description\":{}}},{{\"name\":{},\"description\":{}}},{{\"name\":{},\"description\":{}}},{{\"name\":{},\"description\":{}}},{{\"name\":{},\"description\":{}}},{{\"name\":{},\"description\":{}}}]}}",
+                "{{\"name\":\"ai-tool\",\"version\":{},\"tools\":[{}]}}",
                 json_string(VERSION),
-                json_string(FILES.name),
-                json_string(FILES.description),
-                json_string(DOWNLOAD.name),
-                json_string(DOWNLOAD.description),
-                json_string(MEMORY.name),
-                json_string(MEMORY.description),
-                json_string(OCR.name),
-                json_string(OCR.description),
-                json_string(DESKTOP.name),
-                json_string(DESKTOP.description),
-                json_string(BROWSER.name),
-                json_string(BROWSER.description),
-                json_string(ARCHIVE.name),
-                json_string(ARCHIVE.description)
+                rendered.join(",")
             );
             ProcessExit::SUCCESS
         }
