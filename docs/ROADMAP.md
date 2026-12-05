@@ -5,8 +5,8 @@
 - [x] `files find`
 - [x] `files stat`
 - [x] `files fingerprint` (FNV-1a, dedupe; SHA-256 later)
+- [x] `files search` (text substring, bounded/skips binary)
 - [ ] `files hash --algorithm sha256`
-- [ ] `files search` (content search)
 - [ ] path allowlist + audit log
 
 ## Phase 2 — Download (current)

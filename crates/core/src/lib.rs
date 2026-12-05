@@ -60,6 +60,7 @@ pub fn usage() -> &'static str {
        ai-tool files find --root <dir> --name <substring> [--limit N]\n\
        ai-tool files stat <path>\n\
        ai-tool files fingerprint <path>\n\
+       ai-tool files search --root <dir> --text <substring> [--limit N]\n\
        ai-tool download start <url> --out <path> [--sha256 <hex>]\n\
        ai-tool download hash <path>\n\
        ai-tool memory add --title <title> --text-file <path> [--kind memo] [--scope global] [--tags a,b] [--db <path>]\n\

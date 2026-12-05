@@ -329,8 +329,50 @@ fn files_command(args: &[String]) -> ProcessExit {
                 Err(error) => print_error(&format!("files.fingerprint failed: {error}")),
             }
         }
+        "search" => {
+            let root = match arg_value(args, "--root") {
+                Some(v) => PathBuf::from(v),
+                None => {
+                    eprintln!("files search requires --root <dir> --text <substring>");
+                    return ProcessExit::from(ExitCode::Usage as u8);
+                }
+            };
+            let needle = match arg_value(args, "--text") {
+                Some(v) => v,
+                None => {
+                    eprintln!("files search requires --text <substring>");
+                    return ProcessExit::from(ExitCode::Usage as u8);
+                }
+            };
+            let limit = arg_value(args, "--limit")
+                .and_then(|v| v.parse::<usize>().ok())
+                .unwrap_or(100)
+                .min(1000);
+            match ai_tool_files::search_text(&root, &needle, limit) {
+                Ok(hits) => {
+                    let items: Vec<String> = hits
+                        .iter()
+                        .map(|h| {
+                            format!(
+                                "{{\"path\":{},\"line\":{},\"text\":{}}}",
+                                json_string(&ai_tool_files::normalize(&h.path)),
+                                h.line,
+                                json_string(&h.text)
+                            )
+                        })
+                        .collect();
+                    println!(
+                        "{{\"ok\":true,\"tool\":\"files.search\",\"count\":{},\"items\":[{}]}}",
+                        items.len(),
+                        items.join(",")
+                    );
+                    ProcessExit::SUCCESS
+                }
+                Err(error) => print_error(&format!("files.search failed: {error}")),
+            }
+        }
         _ => {
-            eprintln!("files supports: find, stat, fingerprint");
+            eprintln!("files supports: find, stat, fingerprint, search");
             ProcessExit::from(ExitCode::Usage as u8)
         }
     }

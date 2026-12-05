@@ -112,6 +112,75 @@ pub fn normalize(path: &Path) -> String {
     path.to_string_lossy().replace('\\', "/")
 }
 
+#[derive(Debug, Clone)]
+pub struct TextMatch {
+    pub path: PathBuf,
+    pub line: usize,
+    pub text: String,
+}
+
+/// Search text files under `root` for a case-insensitive substring.
+/// Skips symlinks and files larger than 5 MiB. Binary-looking files are skipped.
+pub fn search_text(root: &Path, needle: &str, limit: usize) -> io::Result<Vec<TextMatch>> {
+    if !root.exists() {
+        return Err(io::Error::new(io::ErrorKind::NotFound, "root not found"));
+    }
+    let needle = needle.to_lowercase();
+    let mut out = Vec::new();
+    let mut stack = vec![root.to_path_buf()];
+    while let Some(dir) = stack.pop() {
+        if out.len() >= limit {
+            break;
+        }
+        let entries = match fs::read_dir(&dir) {
+            Ok(v) => v,
+            Err(_) => continue,
+        };
+        for entry in entries.flatten() {
+            if out.len() >= limit {
+                break;
+            }
+            let path = entry.path();
+            let meta = match fs::symlink_metadata(&path) {
+                Ok(v) => v,
+                Err(_) => continue,
+            };
+            if meta.file_type().is_symlink() {
+                continue;
+            }
+            if meta.is_dir() {
+                stack.push(path);
+                continue;
+            }
+            if meta.len() > 5 * 1024 * 1024 {
+                continue;
+            }
+            let bytes = match fs::read(&path) {
+                Ok(v) => v,
+                Err(_) => continue,
+            };
+            if bytes.iter().take(2048).any(|b| *b == 0) {
+                continue;
+            }
+            let text = String::from_utf8_lossy(&bytes);
+            for (idx, line) in text.lines().enumerate() {
+                if line.to_lowercase().contains(&needle) {
+                    out.push(TextMatch {
+                        path: path.clone(),
+                        line: idx + 1,
+                        text: line.chars().take(300).collect(),
+                    });
+                    if out.len() >= limit {
+                        break;
+                    }
+                }
+            }
+        }
+    }
+    out.sort_by(|a, b| a.path.cmp(&b.path).then(a.line.cmp(&b.line)));
+    Ok(out)
+}
+
 pub fn now_unix() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -160,6 +229,18 @@ mod tests {
         let ha = fingerprint(&a).unwrap();
         let hb = fingerprint(&b).unwrap();
         assert_ne!(ha, hb);
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn search_text_finds_line() {
+        let dir = temp_dir("search");
+        let p = dir.join("note.md");
+        fs::write(&p, b"hello\nfind me here\nbye").unwrap();
+        let hits = search_text(&dir, "find me", 10).unwrap();
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].line, 2);
+        assert!(hits[0].path.ends_with("note.md"));
         fs::remove_dir_all(&dir).unwrap();
     }
 }
