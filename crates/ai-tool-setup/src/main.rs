@@ -199,10 +199,11 @@ fn install(args: &[String]) -> ExitCode {
     }
 
     let result = format!(
-        "{{\"ok\":true,\"tool\":\"setup.install\",\"target\":{},\"binary\":{},\"token_file\":{},\"port\":{},\"allow_shell\":{},\"started\":{},\"pid\":{}}}",
+        "{{\"ok\":true,\"tool\":\"setup.install\",\"target\":{},\"binary\":{},\"token_file\":{},\"token\":{},\"port\":{},\"allow_shell\":{},\"started\":{},\"pid\":{}}}",
         jstr(&target.to_string_lossy()),
         jstr(&installed.to_string_lossy()),
         jstr(&token_file.to_string_lossy()),
+        jstr(&token),
         port,
         allow_shell,
         started,
