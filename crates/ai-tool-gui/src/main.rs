@@ -1,8 +1,11 @@
+use std::time::Duration;
+
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
 const BG: u32 = 0x202020;
 const PANEL: u32 = 0x262626;
+const HEADER: u32 = 0x1c1c1c;
 const INK: u32 = 0xf1f2f6;
 const MUTED: u32 = 0xa9adbb;
 const DIM: u32 = 0x6f7384;
@@ -13,38 +16,140 @@ const CORAL: u32 = 0xff6a5c;
 
 #[derive(Clone)]
 struct Call {
-    time: &'static str,
-    tool: &'static str,
-    args: &'static str,
+    ts: String,
+    tool: String,
+    args: String,
     ok: bool,
+    code: i32,
     ms: u64,
+    error: String,
 }
+
+#[derive(Clone, Copy)]
+struct Feature {
+    name: &'static str,
+    kind: &'static str,
+    sub: &'static str,
+    example: &'static str,
+}
+
+const FEATURES: &[Feature] = &[
+    Feature {
+        name: "files",
+        kind: "read",
+        sub: "find / stat / fingerprint / search",
+        example: "ai-tool files find --root C:\\workspace --name .md",
+    },
+    Feature {
+        name: "download",
+        kind: "read",
+        sub: "start / hash",
+        example: "ai-tool download start --url <url> --out <file>",
+    },
+    Feature {
+        name: "memory",
+        kind: "write",
+        sub: "add / search / list / archive",
+        example: "ai-tool memory search --query <text>",
+    },
+    Feature {
+        name: "ocr",
+        kind: "read",
+        sub: "window / image",
+        example: "ai-tool ocr image --path <png>",
+    },
+    Feature {
+        name: "desktop",
+        kind: "danger",
+        sub: "windows / screenshot / focus / uia / click",
+        example: "ai-tool desktop windows",
+    },
+    Feature {
+        name: "browser",
+        kind: "danger",
+        sub: "tabs / open / navigate / screenshot / click",
+        example: "ai-tool browser tabs --port 9222",
+    },
+    Feature {
+        name: "archive",
+        kind: "write",
+        sub: "zip / unzip",
+        example: "ai-tool archive zip --root <dir> --out <zip>",
+    },
+    Feature {
+        name: "proxy",
+        kind: "read",
+        sub: "status（WinINET）",
+        example: "ai-tool proxy status",
+    },
+    Feature {
+        name: "dsh",
+        kind: "write",
+        sub: "list / rename",
+        example: "ai-tool dsh list --home dsh0",
+    },
+    Feature {
+        name: "shell",
+        kind: "danger",
+        sub: "raw cmd.exe（仅 serve --allow-shell）",
+        example: "ai-tool shell --cmd \"echo hi\"",
+    },
+    Feature {
+        name: "serve",
+        kind: "danger",
+        sub: "health / events / run",
+        example: "ai-tool serve --bind 127.0.0.1:8766 --no-event-file",
+    },
+    Feature {
+        name: "update",
+        kind: "danger",
+        sub: "SHA-256 / setup / restart",
+        example: "ai-tool update --url <exe> --sha256 <hash>",
+    },
+    Feature {
+        name: "ai-tool-flclash",
+        kind: "adapter",
+        sub: "独立适配器 · status / subscriptions / nodes",
+        example: "ai-tool-flclash status",
+    },
+];
 
 struct Console {
     tab: usize,
     calls: Vec<Call>,
+    online: bool,
+    selected: Option<usize>,
 }
 
 impl Console {
-    fn new() -> Self {
+    fn new(cx: &mut Context<Self>) -> Self {
+        cx.spawn(async move |this, cx| loop {
+            cx.background_executor()
+                .timer(Duration::from_millis(900))
+                .await;
+            let fetched = cx
+                .background_executor()
+                .spawn(async move { fetch_events() })
+                .await;
+            if this
+                .update(cx, |this, cx| {
+                    if let Some((calls, online)) = fetched {
+                        this.calls = calls;
+                        this.online = online;
+                        cx.notify();
+                    }
+                })
+                .is_err()
+            {
+                break;
+            }
+        })
+        .detach();
         Self {
             tab: 0,
-            calls: vec![
-                Call {
-                    time: "01:10:21",
-                    tool: "proxy",
-                    args: "proxy status",
-                    ok: true,
-                    ms: 61,
-                },
-                Call {
-                    time: "01:10:21",
-                    tool: "shell",
-                    args: "shell --cmd echo x",
-                    ok: false,
-                    ms: 0,
-                },
-            ],
+            calls: Vec::new(),
+            online: false,
+            selected: None,
         }
     }
 
@@ -78,8 +183,8 @@ impl Console {
     ) -> impl IntoElement {
         div()
             .flex_1()
-            .min_w(px(160.))
-            .p(px(14.))
+            .min_w(px(150.))
+            .p(px(13.))
             .rounded(px(10.))
             .border_1()
             .border_color(rgb(0x343434))
@@ -107,11 +212,11 @@ impl Console {
             .h(px(56.))
             .flex()
             .items_center()
-            .gap(px(22.))
+            .gap(px(18.))
             .px(px(18.))
             .border_b_1()
             .border_color(rgb(0x2d2d2d))
-            .bg(rgb(0x1c1c1c))
+            .bg(rgb(HEADER))
             .child(
                 div()
                     .flex()
@@ -144,9 +249,10 @@ impl Console {
                     ),
             )
             .child(self.tab(0, "概览", cx))
-            .child(self.tab(1, "工具", cx))
+            .child(self.tab(1, "功能", cx))
             .child(self.tab(2, "调用", cx))
             .child(self.tab(3, "权限", cx))
+            .child(self.tab(4, "关于", cx))
             .child(div().flex_1())
             .child(
                 div()
@@ -162,12 +268,16 @@ impl Console {
             .child(
                 div()
                     .text_size(px(11.))
-                    .text_color(rgb(GREEN))
-                    .child("● serve 在线"),
+                    .text_color(if self.online { rgb(GREEN) } else { rgb(CORAL) })
+                    .child(if self.online {
+                        "● serve 在线"
+                    } else {
+                        "● serve 离线"
+                    }),
             )
     }
 
-    fn table(&self) -> impl IntoElement {
+    fn table(&self, cx: &mut Context<Self>) -> impl IntoElement {
         div()
             .rounded(px(10.))
             .border_1()
@@ -180,46 +290,150 @@ impl Console {
                     .flex()
                     .items_center()
                     .px(px(14.))
-                    .gap(px(12.))
+                    .gap(px(10.))
                     .bg(rgb(0x232323))
                     .text_size(px(10.))
                     .text_color(rgb(DIM))
-                    .child(div().w(px(78.)).child("时间"))
-                    .child(div().w(px(80.)).child("工具"))
+                    .child(div().w(px(150.)).child("时间"))
+                    .child(div().w(px(86.)).child("工具"))
                     .child(div().flex_1().child("参数"))
-                    .child(div().w(px(60.)).child("状态"))
-                    .child(div().w(px(60.)).child("耗时")),
+                    .child(div().w(px(54.)).child("状态"))
+                    .child(div().w(px(58.)).child("耗时"))
+                    .child(div().w(px(42.)).child("码")),
             )
-            .children(self.calls.iter().map(|call| {
+            .children(self.calls.iter().enumerate().map(|(idx, call)| {
+                let selected = self.selected == Some(idx);
                 div()
+                    .id(("call", idx))
                     .h(px(34.))
                     .flex()
                     .items_center()
                     .px(px(14.))
-                    .gap(px(12.))
+                    .gap(px(10.))
                     .border_t_1()
                     .border_color(rgb(0x2d2d2d))
                     .text_size(px(11.5))
-                    .child(div().w(px(78.)).text_color(rgb(MUTED)).child(call.time))
-                    .child(div().w(px(80.)).text_color(rgb(ACCENT)).child(call.tool))
-                    .child(div().flex_1().text_color(rgb(MUTED)).child(call.args))
+                    .when(selected, |el| el.bg(rgb(0x2d3a44)))
+                    .cursor_pointer()
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.selected = Some(idx);
+                        cx.notify();
+                    }))
                     .child(
                         div()
-                            .w(px(60.))
-                            .text_color(if call.ok { rgb(GREEN) } else { rgb(CORAL) })
-                            .child(if call.ok { "成功" } else { "失败" }),
+                            .w(px(150.))
+                            .text_color(rgb(MUTED))
+                            .child(display_time(&call.ts)),
                     )
                     .child(
                         div()
-                            .w(px(60.))
+                            .w(px(86.))
+                            .text_color(rgb(ACCENT))
+                            .child(call.tool.clone()),
+                    )
+                    .child(
+                        div()
+                            .flex_1()
+                            .text_color(rgb(MUTED))
+                            .child(call.args.clone()),
+                    )
+                    .child(
+                        div()
+                            .w(px(54.))
+                            .text_color(if call.ok {
+                                rgb(GREEN)
+                            } else if call.error == "denied" {
+                                rgb(AMBER)
+                            } else {
+                                rgb(CORAL)
+                            })
+                            .child(if call.ok {
+                                "成功"
+                            } else if call.error == "denied" {
+                                "拒绝"
+                            } else {
+                                "失败"
+                            }),
+                    )
+                    .child(
+                        div()
+                            .w(px(58.))
                             .text_color(rgb(MUTED))
                             .child(format!("{} ms", call.ms)),
+                    )
+                    .child(
+                        div()
+                            .w(px(42.))
+                            .text_color(rgb(DIM))
+                            .child(call.code.to_string()),
                     )
             }))
     }
 
-    fn overview(&self) -> impl IntoElement {
+    fn feature_card(&self, feature: Feature) -> impl IntoElement {
+        let color = match feature.kind {
+            "danger" => CORAL,
+            "write" => AMBER,
+            "adapter" => 0x9b8cff,
+            _ => GREEN,
+        };
+        div()
+            .w(px(310.))
+            .p(px(13.))
+            .rounded(px(10.))
+            .border_1()
+            .border_color(rgb(0x343434))
+            .bg(rgb(PANEL))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .child(
+                        div()
+                            .text_size(px(14.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(rgb(INK))
+                            .child(feature.name),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(9.5))
+                            .text_color(rgb(color))
+                            .border_1()
+                            .border_color(rgb(0x3a3a3a))
+                            .rounded(px(20.))
+                            .px(px(6.))
+                            .py(px(2.))
+                            .child(feature.kind),
+                    ),
+            )
+            .child(
+                div()
+                    .mt(px(4.))
+                    .text_size(px(10.5))
+                    .text_color(rgb(MUTED))
+                    .child(feature.sub),
+            )
+            .child(
+                div()
+                    .mt(px(8.))
+                    .p(px(7.))
+                    .rounded(px(5.))
+                    .bg(rgb(0x1e1e1e))
+                    .text_size(px(9.5))
+                    .text_color(rgb(DIM))
+                    .child(feature.example),
+            )
+    }
+
+    fn overview(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let ok = self.calls.iter().filter(|c| c.ok).count();
+        let denied = self
+            .calls
+            .iter()
+            .filter(|c| !c.ok && c.error == "denied")
+            .count();
         let avg = if self.calls.is_empty() {
             0
         } else {
@@ -256,7 +470,7 @@ impl Console {
                         div()
                             .text_size(px(10.5))
                             .text_color(rgb(DIM))
-                            .child("自动刷新 0.8s"),
+                            .child("自动刷新 0.9s"),
                     ),
             )
             .child(
@@ -278,7 +492,7 @@ impl Console {
                         GREEN,
                     ))
                     .child(self.card("平均耗时", format!("{} ms", avg), "本次会话", AMBER))
-                    .child(self.card("拒绝", "0".to_string(), "权限或白名单", CORAL)),
+                    .child(self.card("拒绝", denied.to_string(), "权限或白名单", CORAL)),
             )
             .child(
                 div()
@@ -286,10 +500,10 @@ impl Console {
                     .font_weight(FontWeight::MEDIUM)
                     .child("最近调用"),
             )
-            .child(self.table())
+            .child(self.table(cx))
     }
 
-    fn tools(&self) -> impl IntoElement {
+    fn features(&self) -> impl IntoElement {
         div()
             .flex()
             .flex_col()
@@ -298,22 +512,30 @@ impl Console {
                 div()
                     .text_size(px(24.))
                     .font_weight(FontWeight::SEMIBOLD)
-                    .child("工具"),
+                    .child("功能"),
             )
             .child(
                 div()
                     .text_size(px(11.5))
                     .text_color(rgb(MUTED))
-                    .child("固定工具清单 · 权限等级 · 最近执行状态"),
+                    .child("核心工具、子功能与调用示例 · 适配器独立"),
             )
-            .child(self.table())
+            .child(
+                div().flex().flex_wrap().gap(px(12.)).children(
+                    FEATURES
+                        .iter()
+                        .copied()
+                        .map(|feature| self.feature_card(feature)),
+                ),
+            )
     }
 
-    fn calls(&self) -> impl IntoElement {
+    fn calls(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let detail = self.selected.and_then(|idx| self.calls.get(idx));
         div()
             .flex()
             .flex_col()
-            .gap(px(14.))
+            .gap(px(12.))
             .child(
                 div()
                     .text_size(px(24.))
@@ -324,13 +546,46 @@ impl Console {
                 div()
                     .text_size(px(11.5))
                     .text_color(rgb(MUTED))
-                    .child("实时事件 · 参数已脱敏 · 仅本次会话"),
+                    .child("精确到秒 · 参数已脱敏 · 点击行查看详情"),
             )
-            .child(self.table())
+            .child(self.table(cx))
+            .when_some(detail, |el, call| {
+                el.child(
+                    div()
+                        .p(px(12.))
+                        .rounded(px(10.))
+                        .bg(rgb(PANEL))
+                        .border_1()
+                        .border_color(rgb(0x343434))
+                        .child(
+                            div()
+                                .text_size(px(12.))
+                                .font_weight(FontWeight::MEDIUM)
+                                .child(format!(
+                                    "{} · {} · {} · {} ms · code {}",
+                                    display_time(&call.ts),
+                                    call.tool,
+                                    if call.ok { "成功" } else { "失败" },
+                                    call.ms,
+                                    call.code
+                                )),
+                        )
+                        .child(
+                            div()
+                                .mt(px(4.))
+                                .text_size(px(10.5))
+                                .text_color(rgb(MUTED))
+                                .child(call.args.clone()),
+                        ),
+                )
+            })
     }
 
     fn permissions(&self) -> impl IntoElement {
-        div().flex().flex_col().gap(px(14.))
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(14.))
             .child(div().text_size(px(24.)).font_weight(FontWeight::SEMIBOLD).child("权限"))
             .child(div().text_size(px(11.5)).text_color(rgb(MUTED)).child("当前只读视图 · 开关与审计在下一阶段接入"))
             .child(
@@ -345,15 +600,127 @@ impl Console {
             .child(div().p(px(14.)).rounded(px(10.)).bg(rgb(PANEL)).border_1().border_color(rgb(0x343434))
                 .child(div().text_size(px(12.)).text_color(rgb(MUTED)).child("P0 只读：不提供权限开关、不重启服务、不保存历史。下一阶段才加入二次确认与审计。")))
     }
+
+    fn about(&self) -> impl IntoElement {
+        let rows = [
+            ("版本", "0.1.0"),
+            ("仓库", "github.com/LinYanZhi/dsh-ai-tools"),
+            ("运行时", "GPUI + GPUI Kit 0.12"),
+            ("工具链", "Rust 1.100.1 · MSVC"),
+            ("平台", "Windows 10/11 x64"),
+            ("数据", "serve 内存事件环 · 不落历史"),
+            ("许可", "MIT"),
+        ];
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(14.))
+            .child(
+                div()
+                    .text_size(px(24.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child("关于"),
+            )
+            .child(
+                div()
+                    .text_size(px(11.5))
+                    .text_color(rgb(MUTED))
+                    .child("版本、仓库与运行时信息"),
+            )
+            .child(
+                div()
+                    .flex()
+                    .gap(px(14.))
+                    .child(
+                        div()
+                            .flex_1()
+                            .p(px(14.))
+                            .rounded(px(10.))
+                            .bg(rgb(PANEL))
+                            .border_1()
+                            .border_color(rgb(0x343434))
+                            .child(
+                                div()
+                                    .text_size(px(13.))
+                                    .font_weight(FontWeight::MEDIUM)
+                                    .child("ai-tool console"),
+                            )
+                            .child(
+                                div()
+                                    .mt(px(3.))
+                                    .text_size(px(10.5))
+                                    .text_color(rgb(DIM))
+                                    .child("Windows execution plane"),
+                            )
+                            .children(rows.iter().map(|(k, v)| {
+                                div()
+                                    .mt(px(5.))
+                                    .flex()
+                                    .justify_between()
+                                    .text_size(px(11.))
+                                    .child(div().text_color(rgb(MUTED)).child(*k))
+                                    .child(div().text_color(rgb(INK)).child(*v))
+                            })),
+                    )
+                    .child(
+                        div()
+                            .flex_1()
+                            .p(px(14.))
+                            .rounded(px(10.))
+                            .bg(rgb(PANEL))
+                            .border_1()
+                            .border_color(rgb(0x343434))
+                            .child(
+                                div()
+                                    .text_size(px(13.))
+                                    .font_weight(FontWeight::MEDIUM)
+                                    .child("设计参考"),
+                            )
+                            .child(
+                                div()
+                                    .mt(px(7.))
+                                    .text_size(px(11.))
+                                    .text_color(rgb(MUTED))
+                                    .child("Argus 0.7.0（Ray-lea/Argus）"),
+                            )
+                            .child(
+                                div()
+                                    .mt(px(3.))
+                                    .text_size(px(10.5))
+                                    .text_color(rgb(DIM))
+                                    .child("原生 Rust + GPUI 任务管理器"),
+                            )
+                            .child(
+                                div()
+                                    .mt(px(3.))
+                                    .text_size(px(10.5))
+                                    .text_color(rgb(DIM))
+                                    .child("仅参考设计 token 与布局，不复制 AGPL 代码"),
+                            ),
+                    ),
+            )
+            .child(
+                div()
+                    .p(px(12.))
+                    .rounded(px(10.))
+                    .bg(rgb(PANEL))
+                    .border_1()
+                    .border_color(rgb(0x343434))
+                    .child(div().text_size(px(11.)).text_color(rgb(MUTED)).child(
+                        "提示：启动 serve 后本页与调用页会自动刷新；关闭窗口不会保留事件。",
+                    )),
+            )
+    }
 }
 
 impl Render for Console {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let page = match self.tab {
-            0 => self.overview().into_any_element(),
-            1 => self.tools().into_any_element(),
-            2 => self.calls().into_any_element(),
-            _ => self.permissions().into_any_element(),
+            0 => self.overview(cx).into_any_element(),
+            1 => self.features().into_any_element(),
+            2 => self.calls(cx).into_any_element(),
+            3 => self.permissions().into_any_element(),
+            _ => self.about().into_any_element(),
         };
         div()
             .size_full()
@@ -365,6 +732,65 @@ impl Render for Console {
             .child(self.header(cx))
             .child(div().flex_1().p(px(18.)).child(page))
     }
+}
+
+fn display_time(ts: &str) -> String {
+    if ts.len() >= 19 {
+        format!("{} {}", &ts[..10], &ts[11..19])
+    } else {
+        ts.to_string()
+    }
+}
+
+fn fetch_events() -> Option<(Vec<Call>, bool)> {
+    let response = ureq::get("http://127.0.0.1:8766/events")
+        .timeout(Duration::from_millis(700))
+        .call()
+        .ok();
+    let Some(response) = response else {
+        return Some((Vec::new(), false));
+    };
+    let body = response.into_string().ok()?;
+    let value: serde_json::Value = serde_json::from_str(&body).ok()?;
+    let online = value.get("ok").and_then(|v| v.as_bool()).unwrap_or(false);
+    let calls = value
+        .get("events")
+        .and_then(|v| v.as_array())
+        .map(|items| {
+            items
+                .iter()
+                .map(|item| Call {
+                    ts: item
+                        .get("ts")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("")
+                        .to_string(),
+                    tool: item
+                        .get("tool")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("unknown")
+                        .to_string(),
+                    args: item
+                        .get("args")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("")
+                        .to_string(),
+                    ok: item.get("ok").and_then(|v| v.as_bool()).unwrap_or(false),
+                    code: item.get("code").and_then(|v| v.as_i64()).unwrap_or(-1) as i32,
+                    ms: item
+                        .get("duration_ms")
+                        .and_then(|v| v.as_u64())
+                        .unwrap_or(0),
+                    error: item
+                        .get("error_class")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("")
+                        .to_string(),
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    Some((calls, online))
 }
 
 fn main() {
@@ -381,7 +807,7 @@ fn main() {
             cx,
             |window, cx| {
                 window.activate_window();
-                cx.new(|_| Console::new())
+                cx.new(Console::new)
             },
         )
         .expect("open window");

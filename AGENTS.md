@@ -70,6 +70,7 @@ Testing must show evidence (command + output), not only "tests pass".
 - `docs/RUST-FIRST.md` — why tools replace scripts
 - `docs/JS-REGISTRY.md` — reusable scripts that still need migration
 - `docs/BOOTSTRAP.md` — setup/update/remote execution
+- `docs/GUI.md` — GUI pages and displayed data
 - `docs/decisions/` — ADR-lite decision records
 - `SECURITY.md` — threat model and trust boundaries
 - `CHANGELOG.md` — user-visible changes

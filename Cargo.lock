@@ -300,6 +300,9 @@ name = "ai-tool-gui"
 version = "0.1.0"
 dependencies = [
  "gpui-kit",
+ "serde",
+ "serde_json",
+ "ureq",
 ]
 
 [[package]]
