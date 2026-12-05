@@ -6,7 +6,8 @@ use std::path::PathBuf;
 use std::process::Command;
 use std::process::ExitCode as ProcessExit;
 
-use ai_tool_core::{json_string, usage, ExitCode, BROWSER, DESKTOP, DOWNLOAD, FILES, MEMORY, OCR, VERSION};
+use ai_tool_core::{json_string, usage, ExitCode, ARCHIVE, BROWSER, DESKTOP, DOWNLOAD, FILES, MEMORY, OCR, VERSION};
+use ai_tool_archive;
 use ai_tool_browser;
 use ai_tool_desktop;
 use ai_tool_download;
@@ -15,6 +16,7 @@ use ai_tool_memory;
 use ai_tool_ocr;
 
 mod dsh;
+mod proxy;
 
 fn arg_value(args: &[String], key: &str) -> Option<String> {
     args.iter()
@@ -47,7 +49,7 @@ fn main() -> ProcessExit {
     match args[0].as_str() {
         "describe" => {
             println!(
-                "{{\"name\":\"ai-tool\",\"version\":{},\"tools\":[{{\"name\":{},\"description\":{}}},{{\"name\":{},\"description\":{}}},{{\"name\":{},\"description\":{}}},{{\"name\":{},\"description\":{}}},{{\"name\":{},\"description\":{}}},{{\"name\":{},\"description\":{}}}]}}",
+                "{{\"name\":\"ai-tool\",\"version\":{},\"tools\":[{{\"name\":{},\"description\":{}}},{{\"name\":{},\"description\":{}}},{{\"name\":{},\"description\":{}}},{{\"name\":{},\"description\":{}}},{{\"name\":{},\"description\":{}}},{{\"name\":{},\"description\":{}}},{{\"name\":{},\"description\":{}}},{{\"name\":{},\"description\":{}}}]}}",
                 json_string(VERSION),
                 json_string(FILES.name),
                 json_string(FILES.description),
@@ -60,7 +62,9 @@ fn main() -> ProcessExit {
                 json_string(DESKTOP.name),
                 json_string(DESKTOP.description),
                 json_string(BROWSER.name),
-                json_string(BROWSER.description)
+                json_string(BROWSER.description),
+                json_string(ARCHIVE.name),
+                json_string(ARCHIVE.description)
             );
             ProcessExit::SUCCESS
         }
@@ -70,12 +74,20 @@ fn main() -> ProcessExit {
         "ocr" => ocr_command(&args[1..]),
         "desktop" => desktop_command(&args[1..]),
         "browser" => browser_command(&args[1..]),
+        "archive" => archive_command(&args[1..]),
         "dsh" => match dsh::run(&args[1..]) {
             Ok(value) => {
                 println!("{value}");
                 ProcessExit::SUCCESS
             }
             Err(error) => print_error(&format!("dsh failed: {error}")),
+        },
+        "proxy" => match proxy::status() {
+            Ok(value) => {
+                println!("{value}");
+                ProcessExit::SUCCESS
+            }
+            Err(error) => print_error(&format!("proxy.status failed: {error}")),
         },
         "shell" => shell_command(&args[1..]),
         "update" => update_command(&args[1..]),
@@ -592,7 +604,7 @@ fn serve_allowed(args: &[String], allow_shell: bool) -> bool {
     }
     matches!(
         first,
-        "describe" | "files" | "download" | "memory" | "ocr" | "desktop" | "browser" | "dsh" | "update"
+        "describe" | "files" | "download" | "memory" | "ocr" | "desktop" | "browser" | "dsh" | "update" | "proxy" | "archive"
     )
 }
 
@@ -601,6 +613,72 @@ fn find_bytes(haystack: &[u8], needle: &[u8]) -> Option<usize> {
         return None;
     }
     haystack.windows(needle.len()).position(|w| w == needle)
+}
+
+fn archive_command(args: &[String]) -> ProcessExit {
+    let sub = args.first().map(String::as_str).unwrap_or("help");
+    match sub {
+        "zip" => {
+            let root = match arg_value(args, "--root") {
+                Some(v) => PathBuf::from(v),
+                None => {
+                    eprintln!("archive zip requires --root <dir> --out <zip>");
+                    return ProcessExit::from(ExitCode::Usage as u8);
+                }
+            };
+            let out = match arg_value(args, "--out") {
+                Some(v) => PathBuf::from(v),
+                None => {
+                    eprintln!("archive zip requires --out <zip>");
+                    return ProcessExit::from(ExitCode::Usage as u8);
+                }
+            };
+            match ai_tool_archive::zip_dir(&root, &out) {
+                Ok(report) => {
+                    println!(
+                        "{{\"ok\":true,\"tool\":\"archive.zip\",\"path\":{},\"files\":{},\"bytes\":{}}}",
+                        json_string(&ai_tool_files::normalize(&report.path)),
+                        report.files,
+                        report.bytes
+                    );
+                    ProcessExit::SUCCESS
+                }
+                Err(error) => print_error(&format!("archive.zip failed: {error}")),
+            }
+        }
+        "unzip" => {
+            let zip = match arg_value(args, "--zip") {
+                Some(v) => PathBuf::from(v),
+                None => {
+                    eprintln!("archive unzip requires --zip <zip> --out <dir>");
+                    return ProcessExit::from(ExitCode::Usage as u8);
+                }
+            };
+            let out = match arg_value(args, "--out") {
+                Some(v) => PathBuf::from(v),
+                None => {
+                    eprintln!("archive unzip requires --out <dir>");
+                    return ProcessExit::from(ExitCode::Usage as u8);
+                }
+            };
+            match ai_tool_archive::unzip(&zip, &out) {
+                Ok(report) => {
+                    println!(
+                        "{{\"ok\":true,\"tool\":\"archive.unzip\",\"path\":{},\"files\":{},\"bytes\":{}}}",
+                        json_string(&ai_tool_files::normalize(&report.path)),
+                        report.files,
+                        report.bytes
+                    );
+                    ProcessExit::SUCCESS
+                }
+                Err(error) => print_error(&format!("archive.unzip failed: {error}")),
+            }
+        }
+        _ => {
+            eprintln!("archive supports: zip --root <dir> --out <zip>, unzip --zip <zip> --out <dir>");
+            ProcessExit::from(ExitCode::Usage as u8)
+        }
+    }
 }
 
 fn browser_command(args: &[String]) -> ProcessExit {

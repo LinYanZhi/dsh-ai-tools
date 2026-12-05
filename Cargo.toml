@@ -8,6 +8,7 @@ members = [
     "crates/tool-ocr",
     "crates/tool-desktop",
     "crates/tool-browser",
+    "crates/tool-archive",
     "crates/ai-tool-setup",
     "crates/ai-tool",
 ]

@@ -47,6 +47,11 @@ pub const BROWSER: ToolSpec = ToolSpec {
     description: "CDP tabs, open, navigate, screenshot and guarded click.",
 };
 
+pub const ARCHIVE: ToolSpec = ToolSpec {
+    name: "archive",
+    description: "ZIP create and safe extract.",
+};
+
 pub fn json_escape(input: &str) -> String {
     let mut out = String::with_capacity(input.len() + 8);
     for ch in input.chars() {
@@ -97,6 +102,9 @@ pub fn usage() -> &'static str {
        ai-tool browser click --port <n> --tab <id> --x <n> --y <n> [--yes]\n\
        ai-tool dsh list [--home dsh0] [--web-port 3080]\n\
        ai-tool dsh rename --session <id> --title <text> [--home dsh0] [--yes]\n\
+       ai-tool proxy status\n\
+       ai-tool archive zip --root <dir> --out <zip>\n\
+       ai-tool archive unzip --zip <zip> --out <dir>\n\
        ai-tool shell -- <command...> | --cmd <command>\n\
        ai-tool update --url <new-ai-tool.exe> --sha256 <hash> [--port 8766] [--allow-shell]\n\
        ai-tool serve --bind 127.0.0.1:8766 --token-file <path> [--allow-shell]\n\

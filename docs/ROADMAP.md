@@ -62,9 +62,10 @@
 - [ ] dsh schedules
 - [ ] native cookie auth fallback for remote homes
 
-## Phase 7 — Proxy
+## Phase 7 — Proxy / archive
 
-- [ ] `ai-tool proxy status` (WinINET/system proxy, PAC)
+- [x] `ai-tool proxy status` (WinINET/system proxy, PAC)
+- [x] `ai-tool archive zip/unzip`
 - [ ] browser launch helper with `--no-proxy-server` / bypass
 - [ ] detect inherited sandbox/host proxy before browser automation
 - [ ] never assume proxy is reachable from the target
