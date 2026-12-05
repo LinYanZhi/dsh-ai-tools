@@ -54,6 +54,14 @@
 - [ ] reuse broker profiles without arbitrary JS
 - [ ] DOM-based element find
 
-## Phase 6 — Business adapters
+## Phase 6 — DSH local RPC
+
+- [x] `dsh list` (session/list)
+- [x] `dsh rename` (session/rename, dry-run by default)
+- [ ] dsh create/send/archive
+- [ ] dsh schedules
+- [ ] native cookie auth fallback for remote homes
+
+## Phase 7 — Business adapters
 
 Private repository only. Public repo must stay generic.

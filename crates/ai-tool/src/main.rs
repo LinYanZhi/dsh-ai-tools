@@ -13,6 +13,8 @@ use ai_tool_files;
 use ai_tool_memory;
 use ai_tool_ocr;
 
+mod dsh;
+
 fn arg_value(args: &[String], key: &str) -> Option<String> {
     args.iter()
         .position(|a| a == key)
@@ -58,6 +60,13 @@ fn main() -> ProcessExit {
         "ocr" => ocr_command(&args[1..]),
         "desktop" => desktop_command(&args[1..]),
         "browser" => browser_command(&args[1..]),
+        "dsh" => match dsh::run(&args[1..]) {
+            Ok(value) => {
+                println!("{value}");
+                ProcessExit::SUCCESS
+            }
+            Err(error) => print_error(&format!("dsh failed: {error}")),
+        },
         "serve" => serve_command(&args[1..]),
         other => {
             eprintln!("unknown tool: {other}");

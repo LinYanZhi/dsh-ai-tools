@@ -19,6 +19,7 @@ The agent chooses and calls tools; the tool performs the operation.
 ```text
 MVP: files (find / stat / fingerprint / search), download (start / hash), memory (add / search / list / archive), OCR (window / image), desktop (windows / screenshot / focus / uia / uia-click / click), browser (tabs / open / navigate / screenshot / click)
 Remote: ai-tool serve (token-authenticated, allowlisted subcommands)
+DSH: ai-tool dsh list / rename (native local RPC, rename dry-run by default)
 Bootstrap: ai-tool-setup plan / preflight / install (sandbox)
 ```
 
