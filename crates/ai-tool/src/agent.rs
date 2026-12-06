@@ -305,7 +305,10 @@ fn command_up(args: &[String]) -> ProcessExit {
     let allow_shell = args.iter().any(|v| v == "--allow-shell");
     let no_tunnel = args.iter().any(|v| v == "--no-tunnel");
     let mut state = load_state();
-    state.allow_shell = allow_shell;
+    // `up` is idempotent: an already-running serve keeps the permission it was
+    // started with, so the GUI must not report "shell 未开放" while it is open.
+    let already_running = service_pid().is_some();
+    state.allow_shell = allow_shell || (already_running && state.allow_shell);
     state.autostart = autostart_enabled();
     match start_serve(allow_shell) {
         Ok(pid) => state.serve_pid = Some(pid),
