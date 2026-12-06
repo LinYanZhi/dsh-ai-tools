@@ -69,7 +69,7 @@ fn cdp_call(ws_url: &str, method: &str, params: Value) -> Result<Value, String> 
     let id = 1u64;
     let request = json!({"id": id, "method": method, "params": params});
     socket
-        .send(Message::Text(request.to_string().into()))
+        .send(Message::Text(request.to_string()))
         .map_err(|e| format!("CDP send: {e}"))?;
     loop {
         let msg = socket.read().map_err(|e| format!("CDP read: {e}"))?;

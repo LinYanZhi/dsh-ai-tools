@@ -127,7 +127,7 @@ fn parse_response(body: &str) -> Result<Vec<OcrItem>, String> {
         ) {
             (x, y)
         } else if let Some(b) = item.get("box").and_then(Value::as_array) {
-            let x = b.get(0).and_then(Value::as_f64).unwrap_or(0.0);
+            let x = b.first().and_then(Value::as_f64).unwrap_or(0.0);
             let y = b.get(1).and_then(Value::as_f64).unwrap_or(0.0);
             (x, y)
         } else {

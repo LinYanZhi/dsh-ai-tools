@@ -65,7 +65,7 @@ pub fn list_windows(limit: usize) -> Vec<WindowInfo> {
     unsafe {
         EnumWindows(Some(callback), &mut out as *mut _ as LPARAM);
     }
-    out.sort_by(|a, b| a.title.to_lowercase().cmp(&b.title.to_lowercase()));
+    out.sort_by_key(|a| a.title.to_lowercase());
     out.truncate(limit.clamp(1, 1000));
     out
 }
@@ -265,7 +265,7 @@ pub fn screenshot_window(title: &str, out: &std::path::Path) -> Result<Screensho
     }
 
     let mut rgba = vec![0u8; bgra.len()];
-    for (i, px) in bgra.chunks_exact(4).enumerate() {
+    for (i, px) in bgra.as_chunks::<4>().0.iter().enumerate() {
         rgba[i * 4] = px[2];
         rgba[i * 4 + 1] = px[1];
         rgba[i * 4 + 2] = px[0];
