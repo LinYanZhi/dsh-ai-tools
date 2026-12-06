@@ -6,7 +6,7 @@
 
 ```text
 ai-tool serve      本地执行器，只监听 127.0.0.1:8766（token 鉴权 + 白名单）
-frpc               出站隧道，把 127.0.0.1:8766 暴露成 8.166.118.83:7018
+frpc               出站隧道，把 127.0.0.1:8766 暴露成 <relay-host>:7018
 ai-tool-gui       本机控制台：状态 / 连接信息 / 启停 / 自启 / 权限
 ai-tool-setup     一次性安装：拷文件、写 token、写 frpc.toml、启动、装自启
 ```
@@ -42,7 +42,7 @@ GUI 的「连接」页等价于这些命令，并多一个「复制连接信息�
 ## AI 侧调用
 
 ```http
-POST http://8.166.118.83:7018/run
+POST http://<relay-host>:7018/run
 Authorization: Bearer <token>
 Content-Type: application/json
 
