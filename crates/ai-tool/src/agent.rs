@@ -164,6 +164,32 @@ fn kill(pid: u32, expected: &str) -> bool {
     command.status().map(|s| s.success()).unwrap_or(false)
 }
 
+/// Daemons must not inherit the agent's stdout/stderr pipes. If they do, a
+/// caller that captures `agent up` output waits forever for EOF (the daemon
+/// keeps the pipe open). Mark our stdio non-inheritable before spawning.
+#[cfg(windows)]
+fn detach_stdio_inheritance() {
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn GetStdHandle(which: u32) -> *mut core::ffi::c_void;
+        fn SetHandleInformation(handle: *mut core::ffi::c_void, mask: u32, flags: u32) -> i32;
+    }
+    const HANDLE_FLAG_INHERIT: u32 = 0x1;
+    // STD_INPUT/OUTPUT/ERROR = -10/-11/-12
+    for which in [0xFFFF_FFF6u32, 0xFFFF_FFF5, 0xFFFF_FFF4] {
+        let handle = unsafe { GetStdHandle(which) };
+        if handle.is_null() || handle as isize == -1 {
+            continue;
+        }
+        unsafe {
+            SetHandleInformation(handle, HANDLE_FLAG_INHERIT, 0);
+        }
+    }
+}
+
+#[cfg(not(windows))]
+fn detach_stdio_inheritance() {}
+
 fn hide(command: &mut Command) {
     #[cfg(windows)]
     {
@@ -262,6 +288,7 @@ fn start_serve(allow_shell: bool) -> Result<u32, String> {
     if allow_shell {
         command.arg("--allow-shell");
     }
+    detach_stdio_inheritance();
     let child = spawn_hidden(&mut command).map_err(|e| format!("spawn serve: {e}"))?;
     // Dropping Child neither kills nor waits: remote control must outlive the GUI.
     drop(child);
@@ -295,6 +322,7 @@ fn start_tunnel() -> Result<Option<u32>, String> {
                 .map_err(|e| format!("log: {e}"))?,
         ))
         .stderr(Stdio::null());
+    detach_stdio_inheritance();
     let child = spawn_hidden(&mut command).map_err(|e| format!("spawn frpc: {e}"))?;
     let pid = child.id();
     drop(child);
