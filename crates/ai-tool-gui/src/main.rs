@@ -1,9 +1,9 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-use std::path::PathBuf;
-use std::process::{Child, Command};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
+
+mod agent_client;
 
 use gpui_kit::component::scroll::ScrollableElement;
 use gpui_kit::prelude::*;
@@ -11,161 +11,6 @@ use gpui_kit::assets::IconName as AssetIcon;
 use gpui_kit::component::switch::Switch;
 use gpui_kit::component::{Icon, IconName, Sizable};
 use gpui_kit::*;
-
-const SERVE_BIND: &str = "0.0.0.0:8766";
-const TAB_W: f32 = 96.0;
-const FIREWALL_RULE: &str = "ai-tool serve";
-
-fn app_dir() -> PathBuf {
-    let base = std::env::var("APPDATA")
-        .ok()
-        .map(PathBuf::from)
-        .or_else(|| std::env::var("USERPROFILE").ok().map(PathBuf::from))
-        .unwrap_or_else(std::env::temp_dir);
-    base.join("ai-tool")
-}
-
-fn token_path() -> PathBuf {
-    app_dir().join("serve.token")
-}
-
-fn random_token() -> String {
-    use std::hash::{BuildHasher, Hasher};
-    let mut out = String::new();
-    for i in 0..4u32 {
-        let mut h = std::collections::hash_map::RandomState::new().build_hasher();
-        h.write_u128(
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map(|d| d.as_nanos())
-                .unwrap_or(0),
-        );
-        h.write_u32(i);
-        h.write_u32(std::process::id());
-        out.push_str(&format!("{:016x}", h.finish()));
-    }
-    out
-}
-
-fn load_or_create_token() -> String {
-    let path = token_path();
-    if let Ok(text) = std::fs::read_to_string(&path) {
-        let token = text.trim().to_string();
-        if token.len() >= 16 {
-            return token;
-        }
-    }
-    let token = random_token();
-    if let Some(dir) = path.parent() {
-        let _ = std::fs::create_dir_all(dir);
-    }
-    let _ = std::fs::write(&path, &token);
-    token
-}
-
-fn health_ok(addr: &str) -> bool {
-    ureq::get(&format!("http://{addr}/health"))
-        .timeout(Duration::from_millis(400))
-        .call()
-        .is_ok()
-}
-
-fn find_cli() -> Option<PathBuf> {
-    let exe = std::env::current_exe().ok()?;
-    let sibling = exe.parent()?.join("ai-tool.exe");
-    if sibling.is_file() {
-        return Some(sibling);
-    }
-    for dev in [
-        r"C:\Users\Administrator\Code\dsh-ai-tools\target\debug\ai-tool.exe",
-        r"C:\Users\Administrator\Code\dsh-ai-tools\target\release\ai-tool.exe",
-    ] {
-        let path = PathBuf::from(dev);
-        if path.is_file() {
-            return Some(path);
-        }
-    }
-    None
-}
-
-fn spawn_serve(allow_shell: bool) -> Option<Child> {
-    let cli = find_cli()?;
-    let mut cmd = Command::new(cli);
-    cmd.args(["serve", "--bind", SERVE_BIND, "--token-file"])
-        .arg(token_path());
-    if allow_shell {
-        cmd.arg("--allow-shell");
-    }
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        cmd.creation_flags(0x0800_0000);
-    }
-    cmd.spawn().ok()
-}
-
-fn firewall_allowed() -> bool {
-    let rule = format!("name={FIREWALL_RULE}");
-    let mut cmd = Command::new("netsh");
-    cmd.args([
-        "advfirewall",
-        "firewall",
-        "show",
-        "rule",
-        rule.as_str(),
-    ]);
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        cmd.creation_flags(0x0800_0000);
-    }
-    match cmd.output() {
-        Ok(out) => {
-            out.status.success() && String::from_utf8_lossy(&out.stdout).contains(FIREWALL_RULE)
-        }
-        Err(_) => false,
-    }
-}
-
-fn add_firewall_rule() {
-    let rule = format!("name={FIREWALL_RULE}");
-    let mut cmd = Command::new("netsh");
-    cmd.args([
-        "advfirewall",
-        "firewall",
-        "add",
-        "rule",
-        rule.as_str(),
-        "dir=in",
-        "action=allow",
-        "protocol=TCP",
-        "localport=8766",
-    ]);
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        cmd.creation_flags(0x0800_0000);
-    }
-    let _ = cmd.status();
-}
-
-fn relaunch_elevated() {
-    let Ok(exe) = std::env::current_exe() else {
-        return;
-    };
-    let script = format!(
-        "Start-Process -FilePath '{}' -ArgumentList '--fix-firewall' -Verb RunAs",
-        exe.display()
-    );
-    let mut cmd = Command::new("powershell");
-    cmd.args(["-NoProfile", "-WindowStyle", "Hidden", "-Command", &script]);
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        cmd.creation_flags(0x0800_0000);
-    }
-    let _ = cmd.spawn();
-}
 
 #[derive(Clone, Copy)]
 struct Palette {
@@ -239,19 +84,7 @@ fn p() -> Palette {
     }
 }
 
-const BG: u32 = 0x202020;
-const BG_T: u32 = 0x202020B4;
-const HEADER_T: u32 = 0x1c1c1cC8;
-const PANEL_T: u32 = 0x262626D0;
-const PANEL: u32 = 0x262626;
-const HEADER: u32 = 0x1c1c1c;
-const INK: u32 = 0xf1f2f6;
-const MUTED: u32 = 0xa9adbb;
-const DIM: u32 = 0x6f7384;
-const ACCENT: u32 = 0x4cc2ff;
-const GREEN: u32 = 0x4fd18b;
-const AMBER: u32 = 0xf4b446;
-const CORAL: u32 = 0xff6a5c;
+
 
 #[derive(Clone)]
 struct Call {
@@ -271,7 +104,6 @@ struct Feature {
     kind: &'static str,
     sub: &'static str,
     desc: &'static str,
-    example: &'static str,
 }
 
 const FEATURES: &[Feature] = &[
@@ -281,7 +113,6 @@ const FEATURES: &[Feature] = &[
         kind: "read",
         sub: "find --root <dir> --name <s> · stat <path> · fingerprint <path> · search --root <dir> --text <s>",
         desc: "查找文件、读取详情、计算指纹、按内容搜索文本。",
-        example: "ai-tool files find --root C:\\workspace --name .md",
     },
     Feature {
         name: "download",
@@ -289,7 +120,6 @@ const FEATURES: &[Feature] = &[
         kind: "write",
         sub: "start <url> --out <path> [--sha256 <hex>] · hash <path>",
         desc: "把 URL 下载到指定路径（原子落盘），可校验 SHA-256；也可单独算文件哈希。",
-        example: "ai-tool download start https://example.com/a.zip --out C:\\tmp\\a.zip",
     },
     Feature {
         name: "memory",
@@ -297,7 +127,6 @@ const FEATURES: &[Feature] = &[
         kind: "write",
         sub: "add --title --text-file · search --query · list · archive <id>",
         desc: "本地 SQLite 记忆：写入、检索、列出、归档，支持标签与作用域。",
-        example: "ai-tool memory search --query <text>",
     },
     Feature {
         name: "ocr",
@@ -305,7 +134,6 @@ const FEATURES: &[Feature] = &[
         kind: "read",
         sub: "read --window <title> · read --image <path>",
         desc: "从窗口或图片识别文字（图片走原生 Windows OCR），可返回坐标。",
-        example: "ai-tool ocr read --image C:\\tmp\\shot.png",
     },
     Feature {
         name: "desktop",
@@ -313,7 +141,6 @@ const FEATURES: &[Feature] = &[
         kind: "danger",
         sub: "windows · focus --window · screenshot --window --out · uia --window · uia-click --yes · click --x --y --yes",
         desc: "原生窗口操作：枚举、聚焦、截图、读 UIA 控件树，点击需 --yes。",
-        example: "ai-tool desktop windows",
     },
     Feature {
         name: "browser",
@@ -321,7 +148,6 @@ const FEATURES: &[Feature] = &[
         kind: "danger",
         sub: "tabs --port · open --port --url · navigate --port --tab --url · screenshot --port --tab --out · click --port --tab --x --y --yes",
         desc: "通过 CDP 操作已有浏览器：标签页、导航、截图、受保护点击。",
-        example: "ai-tool browser tabs --port 9222",
     },
     Feature {
         name: "archive",
@@ -329,7 +155,6 @@ const FEATURES: &[Feature] = &[
         kind: "write",
         sub: "zip --root <dir> --out <zip> · unzip --zip <zip> --out <dir>",
         desc: "创建 ZIP，或安全解压到指定目录。",
-        example: "ai-tool archive zip --root C:\\work --out C:\\work.zip",
     },
     Feature {
         name: "proxy",
@@ -337,7 +162,6 @@ const FEATURES: &[Feature] = &[
         kind: "read",
         sub: "status",
         desc: "读取 Windows 系统代理开关、地址和 PAC（只读，不修改）。",
-        example: "ai-tool proxy status",
     },
     Feature {
         name: "dsh",
@@ -345,7 +169,6 @@ const FEATURES: &[Feature] = &[
         kind: "write",
         sub: "list --home <dshN> · rename --session <id> --title <t> --yes",
         desc: "列出本机 DSH 会话，或重命名指定会话。",
-        example: "ai-tool dsh list --home dsh0",
     },
     Feature {
         name: "shell",
@@ -353,7 +176,6 @@ const FEATURES: &[Feature] = &[
         kind: "danger",
         sub: "--cmd <command>（serve 需 --allow-shell）",
         desc: "通过 cmd.exe 执行命令；serve 默认不开放，必须显式加 --allow-shell。",
-        example: "ai-tool shell --cmd \"echo hi\"",
     },
     Feature {
         name: "serve",
@@ -361,7 +183,6 @@ const FEATURES: &[Feature] = &[
         kind: "read",
         sub: "--bind <addr> --token-file <file> [--allow-shell] [--no-event-file]",
         desc: "给 AI 的本地 HTTP 桥：/health 存活、/events 事件环、/run 才是执行入口（token + 白名单）。",
-        example: "ai-tool serve --bind 127.0.0.1:8766 --token-file .\\token.txt",
     },
     Feature {
         name: "update",
@@ -369,7 +190,6 @@ const FEATURES: &[Feature] = &[
         kind: "danger",
         sub: "--url <exe> --sha256 <hash> [--port 8766] [--allow-shell]",
         desc: "下载新版本、校验 SHA-256 后替换自身，由 setup 完成替换。",
-        example: "ai-tool update --url <exe> --sha256 <hash>",
     },
     Feature {
         name: "ai-tool-flclash",
@@ -377,7 +197,6 @@ const FEATURES: &[Feature] = &[
         kind: "adapter",
         sub: "status（独立适配器，不并入核心）",
         desc: "独立只读适配器：读取 FlClash 订阅与节点状态。",
-        example: "ai-tool-flclash status",
     },
 ];
 
@@ -481,11 +300,11 @@ struct Console {
     pending_bg: bool,
     settings: Settings,
     shared: Arc<Mutex<Shared>>,
-    serve_token: String,
-    serve_managed: bool,
-    serve_child: Option<Child>,
-    firewall_ok: bool,
+    agent: agent_client::AgentSnapshot,
+    public_ok: bool,
     show_token: bool,
+    action_msg: Option<String>,
+    pending_shell: bool,
     pin_anim: Option<std::time::Instant>,
     tab_from: f32,
     tab_to: f32,
@@ -496,84 +315,90 @@ struct Console {
     sort: u8,
     sort_desc: bool,
     bounds_saved: Option<std::time::Instant>,
-    show_guide: bool,
-    local_ip: String,
-}
-
-impl Drop for Console {
-    fn drop(&mut self) {
-        if let Some(mut child) = self.serve_child.take() {
-            let _ = child.kill();
-        }
-    }
 }
 
 impl Console {
     fn new(cx: &mut Context<Self>) -> Self {
         let settings = load_settings();
         set_light(settings.light);
-        let serve_token = load_or_create_token();
-        let serve_managed = !health_ok("127.0.0.1:8766");
-        let serve_child = if serve_managed {
-            spawn_serve(false)
-        } else {
-            None
-        };
-        let firewall_ok = firewall_allowed();
+        let agent = agent_client::read();
+        // Opening the console is enough: bring serve + tunnel up when they are down.
+        std::thread::spawn(|| {
+            let _ = agent_client::run_agent(&["up"]);
+        });
         let shared = Arc::new(Mutex::new(Shared {
-            serve_addr: "127.0.0.1:8766".to_string(),
+            serve_addr: agent_client::LOCAL_ADDR.to_string(),
             refresh_ms: settings.refresh_ms,
             event_file: settings.event_file.clone(),
             read_event_file: settings.read_event_file,
         }));
         let shared_loop = shared.clone();
-        cx.spawn(async move |this, cx| loop {
-            let (addr, refresh_ms, read_file, event_file) = {
-                let s = shared_loop.lock().unwrap();
-                (
-                    s.serve_addr.clone(),
-                    s.refresh_ms,
-                    s.read_event_file,
-                    s.event_file.clone(),
-                )
-            };
-            cx.background_executor()
-                .timer(Duration::from_millis(refresh_ms))
-                .await;
-            let fetched = {
-                let addr = addr.clone();
+        cx.spawn(async move |this, cx| {
+            let mut tick: u64 = 0;
+            loop {
+                tick += 1;
+                let (addr, refresh_ms, read_file, event_file) = {
+                    let s = shared_loop.lock().unwrap();
+                    (
+                        s.serve_addr.clone(),
+                        s.refresh_ms,
+                        s.read_event_file,
+                        s.event_file.clone(),
+                    )
+                };
                 cx.background_executor()
-                    .spawn(async move { (fetch_events(&addr), fetch_health(&addr)) })
-                    .await
-            };
-            let (mut calls, online) = fetched.0.unwrap_or((Vec::new(), false));
-            if !online && read_file {
-                calls = read_event_file(&event_file);
-            }
-            if this
-                .update(cx, |this, cx| {
-                    let next_pid = fetched.1.map(|(pid, _)| pid);
-                    let same_calls = this.calls.len() == calls.len()
-                        && this.calls.last().map(|c| &c.ts) == calls.last().map(|c| &c.ts);
-                    let changed = !same_calls
-                        || this.online != online
-                        || this.pid != next_pid;
-                    this.calls = calls;
-                    this.online = online;
-                    if let Some((pid, latency_ms)) = fetched.1 {
-                        this.pid = Some(pid);
-                        this.latency_ms = Some(latency_ms);
-                    } else {
-                        this.pid = None;
-                        this.latency_ms = None;
-                    }
-                    if changed {
-                        cx.notify();
-                    }
-                })
-                .is_err()
-            {
-                break;
+                    .timer(Duration::from_millis(refresh_ms))
+                    .await;
+                let snapshot = agent_client::read();
+                let probe_url = snapshot.public_url.clone();
+                let probe = if tick % 5 == 0 && !probe_url.is_empty() {
+                    Some(
+                        cx.background_executor()
+                            .spawn(async move { agent_client::probe_public(&probe_url) })
+                            .await,
+                    )
+                } else {
+                    None
+                };
+                let fetched = {
+                    let addr = addr.clone();
+                    cx.background_executor()
+                        .spawn(async move { (fetch_events(&addr), fetch_health(&addr)) })
+                        .await
+                };
+                let (mut calls, online) = fetched.0.unwrap_or((Vec::new(), false));
+                if !online && read_file {
+                    calls = read_event_file(&event_file);
+                }
+                if this
+                    .update(cx, |this, cx| {
+                        let next_pid = fetched.1.map(|(pid, _)| pid);
+                        let same_calls = this.calls.len() == calls.len()
+                            && this.calls.last().map(|c| &c.ts) == calls.last().map(|c| &c.ts);
+                        let changed = !same_calls
+                            || this.online != online
+                            || this.pid != next_pid;
+                        this.calls = calls;
+                        this.online = online;
+                        this.agent = snapshot;
+                        if let Some(ok) = probe {
+                            this.public_ok = ok;
+                        }
+                        if let Some((pid, latency_ms)) = fetched.1 {
+                            this.pid = Some(pid);
+                            this.latency_ms = Some(latency_ms);
+                        } else {
+                            this.pid = None;
+                            this.latency_ms = None;
+                        }
+                        if changed || tick % 5 == 0 {
+                            cx.notify();
+                        }
+                    })
+                    .is_err()
+                {
+                    break;
+                }
             }
         })
         .detach();
@@ -593,11 +418,11 @@ impl Console {
             pending_bg: true,
             settings,
             shared,
-            serve_token,
-            serve_managed,
-            serve_child,
-            firewall_ok,
+            agent,
+            public_ok: false,
             show_token: false,
+            action_msg: None,
+            pending_shell: false,
             pin_anim: None,
             tab_from: 0.0,
             tab_to: 0.0,
@@ -608,13 +433,8 @@ impl Console {
             sort: 0,
             sort_desc: true,
             bounds_saved: None,
-            show_guide: std::env::var("AI_TOOL_GUI_SKIP_GUIDE").is_err(),
-            local_ip: local_ip_address::local_ip()
-                .map(|ip| ip.to_string())
-                .unwrap_or_else(|_| "不可用".into()),
         }
     }
-
     fn animate_pin(&mut self, cx: &mut Context<Self>) {
         self.pin_anim = Some(std::time::Instant::now());
         cx.notify();
@@ -652,11 +472,7 @@ impl Console {
                 .unwrap_or(1.0);
             1.0 + 0.45 * (std::f32::consts::PI * t).sin() * (1.0 - t * 0.5)
         };
-        let flash = 0.0f32;
-        let flash_alpha = 0u32;
-        let flash_color = 0u32;
-        let ripple_size = 0.0f32;
-        let ripple_color = 0u32;
+
         div()
             .h(px(40.))
             .flex_shrink_0()
@@ -878,39 +694,6 @@ impl Console {
             )
     }
 
-    fn card(
-        &self,
-        label: &'static str,
-        value: String,
-        sub: &'static str,
-        color: u32,
-    ) -> impl IntoElement {
-        div()
-            .flex_1()
-            .min_w(px(150.))
-            .p(px(13.))
-            .rounded(px(10.))
-            .border_1()
-            .border_color(rgb(p().stroke))
-            .bg(rgba(p().panel))
-            .child(div().text_size(px(11.)).text_color(rgb(p().muted)).child(label))
-            .child(
-                div()
-                    .mt(px(4.))
-                    .text_size(px(28.))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(rgb(color))
-                    .child(value),
-            )
-            .child(
-                div()
-                    .mt(px(2.))
-                    .text_size(px(10.5))
-                    .text_color(rgb(p().dim))
-                    .child(sub),
-            )
-    }
-
     fn table(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let len = self.calls.len();
         let row_h = if self.settings.compact_rows { 22. } else { 28. };
@@ -1113,11 +896,11 @@ impl Console {
                     .children(visible.into_iter().map(|(idx, call)| {
                         let selected = self.selected == Some(idx);
                         let (status, color) = if call.ok {
-                            ("成功", GREEN)
+                            ("成功", p().green)
                         } else if call.error == "denied" {
-                            ("拒绝", CORAL)
+                            ("拒绝", p().coral)
                         } else {
-                            ("失败", AMBER)
+                            ("失败", p().amber)
                         };
                         let clock = call.ts.get(11..19).unwrap_or(call.ts.as_str());
                         div()
@@ -1234,11 +1017,11 @@ impl Console {
 
     fn call_detail(&self, call: &Call) -> AnyElement {
         let (status, color) = if call.ok {
-            ("成功", GREEN)
+            ("成功", p().green)
         } else if call.error == "denied" {
-            ("拒绝", CORAL)
+            ("拒绝", p().coral)
         } else {
-            ("失败", AMBER)
+            ("失败", p().amber)
         };
         let clock = call.ts.get(11..19).unwrap_or(call.ts.as_str());
         div()
@@ -1344,7 +1127,7 @@ impl Console {
                     .size(px(5.))
                     .mt(px(4.))
                     .rounded(px(3.))
-                    .bg(rgb(if bad { CORAL } else { 0x4a4a4a })),
+                    .bg(rgb(if bad { p().coral } else { 0x4a4a4a })),
             )
             .child(div().w(px(52.)).text_color(rgb(p().dim)).child(when.to_string()))
             .child(div().text_color(rgb(p().muted)).child(what.to_string()))
@@ -1364,11 +1147,11 @@ impl Console {
         for call in attention {
             let clock = call.ts.get(11..19).unwrap_or(call.ts.as_str());
             let (label, color) = if call.ok {
-                ("慢", AMBER)
+                ("慢", p().amber)
             } else if call.error == "denied" {
-                ("拒绝", CORAL)
+                ("拒绝", p().coral)
             } else {
-                ("失败", AMBER)
+                ("失败", p().amber)
             };
             list = list.child(
                 div()
@@ -1416,7 +1199,7 @@ impl Console {
                 ),
             )
             .child(div().mt(px(4.)).text_size(px(10.5)).text_color(rgb(p().dim)).child("策略快照"))
-            .child(self.meta_row("模式", "P0 只读".into()))
+            .child(self.meta_row("模式", "本机控制台".into()))
             .child(self.meta_row("未开放", "shell · browser".into()))
             .child(self.meta_row("高危", "desktop".into()))
             .into_any_element()
@@ -1786,102 +1569,32 @@ impl Console {
                 div()
                     .size(px(6.))
                     .rounded(px(3.))
-                    .bg(rgb(if self.online { GREEN } else { CORAL })),
+                    .bg(rgb(if self.online { p().green } else { p().coral })),
             )
             .child(div().text_color(rgb(p().muted)).child("serve"))
-            .child(div().child(SERVE_BIND.to_string()))
+            .child(div().child(agent_client::LOCAL_ADDR.to_string()))
             .child(div().child("·"))
             .child(div().child(format!("PID {pid}")))
             .child(div().child("·"))
             .child(div().child(latency))
             .child(div().child("·"))
             .child(div().child(format!("事件 {}", self.calls.len())))
+            .child(div().child("·"))
+            .child(
+                div()
+                    .text_color(rgb(if self.public_ok { p().green } else { p().amber }))
+                    .child(if self.agent.public_url.is_empty() {
+                        "隧道未配置".to_string()
+                    } else if self.public_ok {
+                        format!("公网 {}", self.agent.public_url)
+                    } else {
+                        "公网未连通".to_string()
+                    }),
+            )
             .child(div().flex_1())
-            .child(div().child("P0 只读"))
+            .child(div().child(if self.agent.autostart { "自启已装" } else { "自启未装" }))
             .child(div().child("·"))
             .child(div().child("每 900 ms 刷新"))
-    }
-
-    fn feature_card(&self, feature: Feature, cx: &mut Context<Self>) -> impl IntoElement {
-        let (kind_label, color) = match feature.kind {
-            "danger" => ("高危", CORAL),
-            "write" => ("写入", AMBER),
-            "adapter" => ("适配器", 0x9b8cff),
-            _ => ("只读", GREEN),
-        };
-        div()
-            .id(feature.name)
-            .cursor_pointer()
-            .w(px(330.))
-            .p(px(13.))
-            .rounded(px(10.))
-            .border_1()
-            .border_color(rgb(p().stroke))
-            .bg(rgba(p().panel))
-            .hover(|style| style.bg(rgb(p().hover)))
-            .on_click(cx.listener(move |_, _, _, cx| {
-                cx.write_to_clipboard(ClipboardItem::new_string(feature.example.to_string()));
-            }))
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .justify_between()
-                    .child(
-                        div()
-                            .flex()
-                            .items_baseline()
-                            .gap(px(7.))
-                            .child(
-                                div()
-                                    .text_size(px(14.))
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .text_color(rgb(p().ink))
-                                    .child(feature.title),
-                            )
-                            .child(
-                                div()
-                                    .text_size(px(9.5))
-                                    .text_color(rgb(p().dim))
-                                    .child(feature.name),
-                            ),
-                    )
-                    .child(
-                        div()
-                            .text_size(px(9.5))
-                            .text_color(rgb(color))
-                            .border_1()
-                            .border_color(rgb(p().stroke))
-                            .rounded(px(20.))
-                            .px(px(6.))
-                            .py(px(2.))
-                            .child(kind_label),
-                    ),
-            )
-            .child(
-                div()
-                    .mt(px(4.))
-                    .text_size(px(10.5))
-                    .text_color(rgb(p().muted))
-                    .child(feature.sub),
-            )
-            .child(
-                div()
-                    .mt(px(6.))
-                    .text_size(px(11.))
-                    .text_color(rgb(0xd0d6e0))
-                    .child(feature.desc),
-            )
-            .child(
-                div()
-                    .mt(px(8.))
-                    .p(px(7.))
-                    .rounded(px(5.))
-                    .bg(rgb(p().code))
-                    .text_size(px(9.5))
-                    .text_color(rgb(p().dim))
-                    .child(feature.example),
-            )
     }
 
     fn chart_panel(&self) -> impl IntoElement {
@@ -1940,9 +1653,9 @@ impl Console {
                         let color = if call.ok {
                             0x3f6c86
                         } else if call.error == "denied" {
-                            CORAL
+                            p().coral
                         } else {
-                            AMBER
+                            p().amber
                         };
                         div()
                             .w(px(8.))
@@ -2118,10 +1831,10 @@ impl Console {
 
     fn tool_row(&self, feature: Feature) -> impl IntoElement {
         let (label, color) = match feature.kind {
-            "danger" => ("高危", CORAL),
-            "write" => ("写入", AMBER),
+            "danger" => ("高危", p().coral),
+            "write" => ("写入", p().amber),
             "adapter" => ("适配器", 0x9b8cff),
-            _ => ("只读", GREEN),
+            _ => ("只读", p().green),
         };
         let calls: Vec<&Call> = self
             .calls
@@ -2192,8 +1905,333 @@ impl Console {
             )
     }
 
-    fn calls(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let detail = self.selected.and_then(|idx| self.calls.get(idx));
+    fn connection_page(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let agent = &self.agent;
+        let token_display = if self.show_token {
+            if agent.token.is_empty() {
+                "（token 未生成）".to_string()
+            } else {
+                agent.token.clone()
+            }
+        } else {
+            "••••••••••••••••••••••••••••••••".to_string()
+        };
+        let public = if agent.public_url.is_empty() {
+            "未配置公网隧道".to_string()
+        } else {
+            agent.public_url.clone()
+        };
+        let (tunnel_text, tunnel_color) = if !agent.tunnel_configured {
+            ("未配置".to_string(), p().amber)
+        } else if self.public_ok {
+            ("已连通".to_string(), p().green)
+        } else {
+            ("未连通（查安全组/端口）".to_string(), p().coral)
+        };
+        let (serve_text, serve_color) = if self.online {
+            ("在线".to_string(), p().green)
+        } else {
+            ("离线".to_string(), p().coral)
+        };
+        let pid = self
+            .pid
+            .map(|v| v.to_string())
+            .unwrap_or_else(|| "—".into());
+        let token_file = short_path(&agent.token_file);
+        let data_dir = short_path(&agent.data_dir);
+        let panel = || {
+            div()
+                .p(px(14.))
+                .rounded(px(10.))
+                .border_1()
+                .border_color(rgb(p().stroke))
+                .bg(rgba(p().panel))
+                .flex()
+                .flex_col()
+                .gap(px(8.))
+        };
+        let row = |k: &'static str, v: String, color: u32| {
+            div()
+                .flex()
+                .justify_between()
+                .items_center()
+                .text_size(px(11.))
+                .child(div().text_color(rgb(p().muted)).child(k))
+                .child(div().text_color(rgb(color)).child(v))
+        };
+        let btn = |id: &'static str, text: &'static str, accent: bool| {
+            div()
+                .id(id)
+                .h(px(28.))
+                .px(px(12.))
+                .flex()
+                .items_center()
+                .rounded(px(5.))
+                .border_1()
+                .border_color(if accent {
+                    rgba(0x4cc2ff66)
+                } else {
+                    rgb(p().stroke)
+                })
+                .bg(if accent {
+                    rgba(0x4cc2ff14)
+                } else {
+                    rgba(0x00000000)
+                })
+                .text_size(px(11.))
+                .text_color(if accent { rgb(p().accent) } else { rgb(p().muted) })
+                .cursor_pointer()
+                .hover(move |s| {
+                    if accent {
+                        s.bg(rgba(0x4cc2ff26))
+                    } else {
+                        s.bg(rgb(p().hover)).text_color(rgb(p().ink))
+                    }
+                })
+                .child(text)
+        };
+        let autostart_label = if agent.autostart {
+            "取消自启"
+        } else {
+            "安装自启"
+        };
+        let action_msg = self
+            .action_msg
+            .clone()
+            .unwrap_or_else(|| "启动、停止、自启都在这里；关闭窗口不会停掉远端控制。".into());
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(12.))
+            .child(
+                div()
+                    .flex()
+                    .items_end()
+                    .justify_between()
+                    .child(
+                        div()
+                            .text_size(px(24.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child("连接"),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(6.))
+                            .text_size(px(10.5))
+                            .text_color(rgb(p().dim))
+                            .child(div().size(px(6.)).rounded(px(3.)).bg(rgb(serve_color)))
+                            .child(format!("serve {serve_text}")),
+                    ),
+            )
+            .child(
+                div().flex().gap(px(12.))
+                    .child(
+                        panel().flex_1()
+                            .child(div().text_size(px(12.)).font_weight(FontWeight::MEDIUM).child("AI 接入信息"))
+                            .child(div().mt(px(2.)).text_size(px(10.5)).text_color(rgb(p().dim)).child("把这一段复制给 AI，它就能远程调用"))
+                            .child(
+                                div().flex().flex_col().gap(px(4.)).mt(px(4.))
+                                    .child(div().text_size(px(10.5)).text_color(rgb(p().muted)).child("公网地址"))
+                                    .child(
+                                        div().flex().items_center().gap(px(8.))
+                                            .child(
+                                                div().flex_1().min_w(px(0.)).overflow_hidden()
+                                                    .whitespace_nowrap().text_ellipsis()
+                                                    .text_size(px(12.))
+                                                    .text_color(if agent.tunnel_configured { rgb(p().accent) } else { rgb(p().amber) })
+                                                    .child(public),
+                                            )
+                                            .child(
+                                                btn("copy-public", "复制", false)
+                                                    .on_click(cx.listener(|this, _, _, cx| {
+                                                        cx.write_to_clipboard(ClipboardItem::new_string(
+                                                            this.agent.public_url.clone(),
+                                                        ));
+                                                    })),
+                                            ),
+                                    )
+                            )
+                            .child(
+                                div().flex().flex_col().gap(px(4.))
+                                    .child(div().text_size(px(10.5)).text_color(rgb(p().muted)).child("Token"))
+                                    .child(
+                                        div().flex().items_center().gap(px(8.))
+                                            .child(
+                                                div().flex_1().min_w(px(0.)).overflow_hidden()
+                                                    .whitespace_nowrap().text_ellipsis()
+                                                    .text_size(px(11.))
+                                                    .text_color(rgb(p().accent))
+                                                    .child(token_display),
+                                            )
+                                            .child(
+                                                btn("toggle-token", if self.show_token { "隐藏" } else { "显示" }, false)
+                                                    .on_click(cx.listener(|this, _, _, cx| {
+                                                        this.show_token = !this.show_token;
+                                                        cx.notify();
+                                                    })),
+                                            )
+                                            .child(
+                                                btn("copy-token", "复制", false)
+                                                    .on_click(cx.listener(|this, _, _, cx| {
+                                                        cx.write_to_clipboard(ClipboardItem::new_string(
+                                                            this.agent.token.clone(),
+                                                        ));
+                                                    })),
+                                            ),
+                                    )
+                            )
+                            .child(
+                                div().mt(px(4.))
+                                    .child(
+                                        btn("copy-all", "复制连接信息（地址 + token）", true)
+                                            .on_click(cx.listener(|this, _, _, cx| {
+                                                let text = agent_client::connection_text(&this.agent);
+                                                cx.write_to_clipboard(ClipboardItem::new_string(text));
+                                            })),
+                                    )
+                            ),
+                    )
+                    .child(
+                        panel().w(px(240.))
+                            .child(div().text_size(px(12.)).font_weight(FontWeight::MEDIUM).child("运行状态"))
+                            .child(row("serve", format!("{serve_text} · PID {pid}"), serve_color))
+                            .child(row("隧道", tunnel_text, tunnel_color))
+                            .child(row(
+                                "自启",
+                                if agent.autostart { "已安装".into() } else { "未安装".into() },
+                                if agent.autostart { p().green } else { p().amber },
+                            ))
+                            .child(row(
+                                "shell 权限",
+                                if agent.allow_shell { "已开放（高危）".into() } else { "未开放".into() },
+                                if agent.allow_shell { p().coral } else { p().green },
+                            ))
+                            .child(
+                                div()
+                                    .mt(px(2.))
+                                    .overflow_hidden()
+                                    .whitespace_nowrap()
+                                    .text_ellipsis()
+                                    .text_size(px(10.))
+                                    .text_color(rgb(p().dim))
+                                    .child(format!("数据目录 {data_dir}")),
+                            ),
+                    ),
+            )
+            .child(
+                panel()
+                    .child(
+                        div().flex().items_center().gap(px(8.)).flex_wrap()
+                            .child(btn("conn-start", "启动", true).on_click(cx.listener(|this, _, _, cx| {
+                                this.run_action(vec!["up"], "启动", cx);
+                            })))
+                            .child(btn("conn-restart", "重启", false).on_click(cx.listener(|this, _, _, cx| {
+                                this.run_action(vec!["restart"], "重启", cx);
+                            })))
+                            .child(btn("conn-stop", "停止", false).on_click(cx.listener(|this, _, _, cx| {
+                                this.run_action(vec!["down"], "停止", cx);
+                            })))
+                            .child(btn("conn-autostart", autostart_label, false).on_click(cx.listener(|this, _, _, cx| {
+                                let args = if this.agent.autostart {
+                                    vec!["autostart", "off"]
+                                } else {
+                                    vec!["autostart", "on"]
+                                };
+                                this.run_action(args, "自启", cx);
+                            })))
+                            .child(
+                                div().flex_1().min_w(px(0.)).text_size(px(10.))
+                                    .text_color(rgb(p().dim))
+                                    .overflow_hidden().whitespace_nowrap().text_ellipsis()
+                                    .child(action_msg),
+                            ),
+                    )
+                    .child(
+                        div().text_size(px(10.)).text_color(rgb(p().dim))
+                            .child(format!("本机 http://{} · token 文件 {}", agent_client::LOCAL_ADDR, token_file)),
+                    ),
+            )
+            .child(
+                div()
+                    .p(px(12.))
+                    .rounded(px(10.))
+                    .border_1()
+                    .border_color(rgb(p().stroke))
+                    .bg(rgba(p().panel))
+                    .child(
+                        div().text_size(px(10.5)).text_color(rgb(p().muted))
+                            .child("AI 调用示例：POST /run，Authorization: Bearer <token>，body {\"args\":[\"desktop\",\"windows\"]}。serve 默认只绑定 127.0.0.1，外部访问走 frpc 隧道。"),
+                    ),
+            )
+    }
+
+    /// Run one agent action off the UI thread and show the result in the page.
+    fn run_action(&self, args: Vec<&'static str>, label: &'static str, cx: &mut Context<Self>) {
+        cx.spawn(async move |this, cx| {
+            let result = cx
+                .background_executor()
+                .spawn(async move { agent_client::run_agent(&args) })
+                .await;
+            let _ = this.update(cx, |this, cx| {
+                this.action_msg = Some(match result {
+                    Ok(_) => format!("{label}：完成"),
+                    Err(error) => format!("{label}：{error}"),
+                });
+                this.agent = agent_client::read();
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+    fn permissions(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let agent = &self.agent;
+        let allowlist = "files · download · memory · ocr · desktop · browser · archive · proxy · dsh · update";
+        let shell_state = if agent.allow_shell {
+            ("已开放", p().coral, "shell 可被远端调用：等同整机命令执行，只在可信网络临时打开")
+        } else {
+            ("未开放", p().green, "默认拒绝；需要时在这里两步确认后重启 serve")
+        };
+        let confirm_label = if self.pending_shell {
+            "再点一次：确认开放 shell"
+        } else {
+            "开放 shell（两步确认）"
+        };
+        let panel = || {
+            div()
+                .p(px(14.))
+                .rounded(px(10.))
+                .border_1()
+                .border_color(rgb(p().stroke))
+                .bg(rgba(p().panel))
+                .flex()
+                .flex_col()
+                .gap(px(8.))
+        };
+        let btn = |id: &'static str, text: &'static str, accent: bool| {
+            div()
+                .id(id)
+                .h(px(28.))
+                .px(px(12.))
+                .flex()
+                .items_center()
+                .rounded(px(5.))
+                .border_1()
+                .border_color(if accent { rgba(0xff6a5c66) } else { rgb(p().stroke) })
+                .bg(if accent { rgba(0xff6a5c14) } else { rgba(0x00000000) })
+                .text_size(px(11.))
+                .text_color(if accent { rgb(p().coral) } else { rgb(p().muted) })
+                .cursor_pointer()
+                .hover(move |s| {
+                    if accent {
+                        s.bg(rgba(0xff6a5c26))
+                    } else {
+                        s.bg(rgb(p().hover)).text_color(rgb(p().ink))
+                    }
+                })
+                .child(text)
+        };
         div()
             .flex()
             .flex_col()
@@ -2202,313 +2240,56 @@ impl Console {
                 div()
                     .text_size(px(24.))
                     .font_weight(FontWeight::SEMIBOLD)
-                    .child("调用"),
+                    .child("权限"),
             )
             .child(
                 div()
                     .text_size(px(11.5))
                     .text_color(rgb(p().muted))
-                    .child("精确到秒 · 参数已脱敏 · 点击行查看详情"),
-            )
-            .child(self.table(cx))
-            .when_some(detail, |el, call| {
-                el.child(
-                    div()
-                        .p(px(12.))
-                        .rounded(px(10.))
-                        .bg(rgba(p().panel))
-                        .border_1()
-                        .border_color(rgb(p().stroke))
-                        .child(
-                            div()
-                                .text_size(px(12.))
-                                .font_weight(FontWeight::MEDIUM)
-                                .child(format!(
-                                    "{} · {} · {} · {} ms · code {}",
-                                    display_time(&call.ts),
-                                    call.tool,
-                                    if call.ok { "成功" } else { "失败" },
-                                    call.ms,
-                                    call.code
-                                )),
-                        )
-                        .child(
-                            div()
-                                .mt(px(4.))
-                                .text_size(px(10.5))
-                                .text_color(rgb(p().muted))
-                                .child(call.args.clone()),
-                        ),
-                )
-            })
-    }
-
-    fn connection(&self) -> impl IntoElement {
-        let rows = [
-            ("serve 端点", "127.0.0.1:8766".to_string()),
-            ("本地 IP", self.local_ip.clone()),
-            ("监听", "127.0.0.1 only".to_string()),
-            ("鉴权", "Bearer token（不显示）".to_string()),
-            ("事件", "GET /events · 内存环".to_string()),
-            ("远程入口", "未配置（由 frpc / 部署包提供）".to_string()),
-        ];
-        div()
-            .flex()
-            .flex_col()
-            .gap(px(14.))
-            .child(div().text_size(px(24.)).font_weight(FontWeight::SEMIBOLD).child("连接"))
-            .child(div().text_size(px(11.5)).text_color(rgb(p().muted)).child("本机执行器端点、网络地址与远程入口"))
-            .child(
-                div().flex().gap(px(14.))
-                    .child(div().flex_1().p(px(14.)).rounded(px(10.)).bg(rgba(p().panel)).border_1().border_color(rgb(p().stroke))
-                        .child(div().flex().items_center().justify_between().child(div().text_size(px(13.)).font_weight(FontWeight::MEDIUM).child("serve"))
-                            .child(div().text_size(px(10.5)).text_color(if self.online { rgb(p().green) } else { rgb(p().coral) }).child(if self.online { "在线" } else { "离线" })))
-                        .children(rows.iter().map(|(k, v)| div().mt(px(6.)).flex().justify_between().text_size(px(11.)).child(div().text_color(rgb(p().muted)).child(*k)).child(div().text_color(rgb(p().ink)).child(v.clone()))))
-                        .child(div().mt(px(10.)).p(px(8.)).rounded(px(6.)).bg(rgb(p().code)).text_size(px(9.5)).text_color(rgb(p().dim)).child("ai-tool serve --bind 127.0.0.1:8766 --no-event-file")))
-                    .child(div().w(px(290.)).p(px(14.)).rounded(px(10.)).bg(rgba(p().panel)).border_1().border_color(rgb(p().stroke))
-                        .child(div().text_size(px(13.)).font_weight(FontWeight::MEDIUM).child("远程访问"))
-                        .child(div().mt(px(8.)).text_size(px(11.)).text_color(rgb(p().muted)).child("默认不开放公网。需要远程时由部署包启动 frpc，再把公网地址填到节点配置。"))
-                        .child(div().mt(px(8.)).text_size(px(10.5)).text_color(rgb(p().dim)).child("本机 GUI 不持有 token，也不直接执行命令。"))
-                        .child(div().mt(px(12.)).text_size(px(10.5)).text_color(rgb(p().amber)).child("P0：只读观察"))),
-            )
-            .child(div().p(px(12.)).rounded(px(10.)).bg(rgba(p().panel)).border_1().border_color(rgb(p().stroke))
-                .child(div().text_size(px(11.)).text_color(rgb(p().muted)).child("提示：连接页只展示端点与健康状态；启停 serve、修改端口和 frpc 配置属于下一阶段。"))
-            )
-    }
-
-    fn connection_page(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let pid = self
-            .pid
-            .map(|p| p.to_string())
-            .unwrap_or_else(|| "—".into());
-        let (fw_text, fw_color) = if self.firewall_ok {
-            ("已放行 TCP 8766", GREEN)
-        } else {
-            ("未放行 TCP 8766", AMBER)
-        };
-        let mode = if self.serve_managed {
-            "本程序托管（关闭窗口即停止）"
-        } else {
-            "外部进程（不是本程序启动的）"
-        };
-        let token_display = if self.show_token {
-            self.serve_token.clone()
-        } else {
-            "••••••••••••••••••••••••".to_string()
-        };
-        let card = || {
-            div()
-                .rounded(px(8.))
-                .border_1()
-                .border_color(rgb(p().stroke))
-                .bg(rgba(p().panel))
-                .p(px(14.))
-                .flex()
-                .flex_col()
-                .gap(px(6.))
-        };
-        let row = |k: &'static str, v: String, color: u32| {
-            div()
-                .flex()
-                .justify_between()
-                .text_size(px(11.))
-                .child(div().text_color(rgb(p().muted)).child(k))
-                .child(div().text_color(rgb(color)).child(v))
-        };
-        div()
-            .size_full()
-            .flex()
-            .flex_col()
-            .gap(px(10.))
-            .child(
-                card()
-                    .child(
-                        div()
-                            .text_size(px(12.))
-                            .font_weight(FontWeight::MEDIUM)
-                            .child("serve 状态"),
-                    )
-                    .child(row(
-                        "状态",
-                        if self.online { "在线".into() } else { "离线".into() },
-                        if self.online { GREEN } else { CORAL },
-                    ))
-                    .child(row("监听", SERVE_BIND.to_string(), INK))
-                    .child(row("本机地址", self.local_ip.clone(), INK))
-                    .child(row("PID", pid, INK))
-                    .child(row("模式", mode.to_string(), MUTED))
-                    .child(row("防火墙", fw_text.to_string(), fw_color)),
+                    .child("serve 只执行白名单内的工具；高危能力默认关闭。"),
             )
             .child(
-                card()
+                div().flex().gap(px(12.))
                     .child(
-                        div()
-                            .text_size(px(12.))
-                            .font_weight(FontWeight::MEDIUM)
-                            .child("接入 token"),
+                        panel().flex_1()
+                            .child(div().text_size(px(12.)).font_weight(FontWeight::MEDIUM).child("白名单"))
+                            .child(div().mt(px(2.)).text_size(px(11.)).text_color(rgb(p().green)).child(allowlist))
+                            .child(div().text_size(px(10.5)).text_color(rgb(p().dim)).child("固定策略：不随 GUI 状态改变；新增工具需改 ai-tool 源码并重启。")),
                     )
                     .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap(px(8.))
+                        panel().flex_1()
+                            .child(div().text_size(px(12.)).font_weight(FontWeight::MEDIUM).child("shell"))
+                            .child(div().mt(px(2.)).text_size(px(11.)).text_color(rgb(shell_state.1)).child(shell_state.0))
+                            .child(div().text_size(px(10.5)).text_color(rgb(p().dim)).child(shell_state.2))
                             .child(
-                                div()
-                                    .flex_1()
-                                    .min_w(px(0.))
-                                    .overflow_hidden()
-                                    .whitespace_nowrap()
-                                    .text_ellipsis()
-                                    .text_size(px(11.))
-                                    .text_color(rgb(p().accent))
-                                    .child(token_display),
-                            )
-                            .child(
-                                div()
-                                    .id("toggle-token")
-                                    .h(px(24.))
-                                    .px(px(10.))
-                                    .flex()
-                                    .items_center()
-                                    .rounded(px(5.))
-                                    .border_1()
-                                    .border_color(rgb(p().stroke))
-                                    .text_size(px(10.5))
-                                    .text_color(rgb(p().muted))
-                                    .cursor_pointer()
-                                    .hover(|s| s.bg(rgb(p().hover)).text_color(rgb(p().ink)))
-                                    .on_click(cx.listener(|this, _, _, cx| {
-                                        this.show_token = !this.show_token;
-                                        cx.notify();
-                                    }))
-                                    .child(if self.show_token { "隐藏" } else { "显示" }),
-                            )
-                            .child(
-                                div()
-                                    .id("copy-token")
-                                    .h(px(24.))
-                                    .px(px(10.))
-                                    .flex()
-                                    .items_center()
-                                    .rounded(px(5.))
-                                    .border_1()
-                                    .border_color(rgb(p().stroke))
-                                    .text_size(px(10.5))
-                                    .text_color(rgb(p().muted))
-                                    .cursor_pointer()
-                                    .hover(|s| s.bg(rgb(p().hover)).text_color(rgb(p().ink)))
-                                    .on_click(cx.listener(|this, _, _, cx| {
-                                        cx.write_to_clipboard(ClipboardItem::new_string(
-                                            this.serve_token.clone(),
-                                        ));
-                                    }))
-                                    .child("复制"),
-                            ),
-                    )
-                    .child(
-                        div()
-                            .text_size(px(10.5))
-                            .text_color(rgb(p().dim))
-                            .child(format!(
-                                "文件：{}；其它设备用 http://{}:8766 和这个 token 调 POST /run",
-                                short_path(&token_path().to_string_lossy()),
-                                self.local_ip
-                            )),
-                    ),
-            )
-            .child(
-                card()
-                    .child(
-                        div()
-                            .text_size(px(12.))
-                            .font_weight(FontWeight::MEDIUM)
-                            .child("动作"),
-                    )
-                    .child(
-                        div()
-                            .text_size(px(10.5))
-                            .text_color(rgb(p().dim))
-                            .child("别的设备要连进来，必须在 Windows 防火墙放行 TCP 8766；放行需要管理员权限，所以做成按钮，点了会弹 UAC。"),
-                    )
-                    .child(
-                        div()
-                            .flex()
-                            .gap(px(8.))
-                            .mt(px(4.))
-                            .child(
-                                div()
-                                    .id("restart-serve")
-                                    .h(px(28.))
-                                    .px(px(12.))
-                                    .flex()
-                                    .items_center()
-                                    .rounded(px(5.))
-                                    .border_1()
-                                    .border_color(rgb(p().stroke))
-                                    .text_size(px(11.))
-                                    .text_color(rgb(p().muted))
-                                    .cursor_pointer()
-                                    .hover(|s| s.bg(rgb(p().hover)).text_color(rgb(p().ink)))
-                                    .on_click(cx.listener(|this, _, _, cx| {
-                                        if let Some(mut child) = this.serve_child.take() {
-                                            let _ = child.kill();
-                                        }
-                                        this.serve_child =
-                                            spawn_serve(false);
-                                        this.serve_managed = this.serve_child.is_some();
-                                        this.firewall_ok = firewall_allowed();
-                                        cx.notify();
-                                    }))
-                                    .child("重启 serve"),
-                            )
-                            .child(
-                                div()
-                                    .id("elevate")
-                                    .h(px(28.))
-                                    .px(px(12.))
-                                    .flex()
-                                    .items_center()
-                                    .rounded(px(5.))
-                                    .border_1()
-                                    .border_color(rgba(0x4cc2ff66))
-                                    .bg(rgba(0x4cc2ff14))
-                                    .text_size(px(11.))
-                                    .text_color(rgb(p().accent))
-                                    .cursor_pointer()
-                                    .hover(|s| s.bg(rgba(0x4cc2ff26)))
-                                    .on_click(cx.listener(|this, _, _, cx| {
-                                        if let Some(mut child) = this.serve_child.take() {
-                                            let _ = child.kill();
-                                        }
-                                        relaunch_elevated();
-                                        std::process::exit(0);
-                                    }))
-                                    .child("以管理员重启并放行"),
+                                div().flex().items_center().gap(px(8.)).mt(px(4.))
+                                    .child(if agent.allow_shell {
+                                        btn("shell-off", "关闭 shell", false).on_click(cx.listener(|this, _, _, cx| {
+                                            this.pending_shell = false;
+                                            this.run_action(vec!["restart"], "关闭 shell", cx);
+                                        }))
+                                    } else {
+                                        btn("shell-on", confirm_label, true).on_click(cx.listener(|this, _, _, cx| {
+                                            if this.pending_shell {
+                                                this.pending_shell = false;
+                                                this.run_action(vec!["restart", "--allow-shell"], "开放 shell", cx);
+                                            } else {
+                                                this.pending_shell = true;
+                                                this.action_msg = Some("再点一次才会重启 serve 并开放 shell".into());
+                                                cx.notify();
+                                            }
+                                        }))
+                                    }),
                             ),
                     ),
             )
-    }
-
-    fn permissions(&self) -> impl IntoElement {
-        div()
-            .flex()
-            .flex_col()
-            .gap(px(14.))
-            .child(div().text_size(px(24.)).font_weight(FontWeight::SEMIBOLD).child("权限"))
-            .child(div().text_size(px(11.5)).text_color(rgb(p().muted)).child("当前只读视图 · 开关与审计在下一阶段接入"))
             .child(
-                div().flex().gap(px(14.))
-                    .child(div().flex_1().p(px(14.)).rounded(px(10.)).bg(rgba(p().panel)).border_1().border_color(rgb(p().stroke))
-                        .child(div().text_size(px(13.)).font_weight(FontWeight::MEDIUM).child("serve 白名单"))
-                        .child(div().mt(px(8.)).text_size(px(11.5)).text_color(rgb(p().green)).child("files · download · memory · ocr · desktop · browser · archive · proxy · dsh · update")))
-                    .child(div().flex_1().p(px(14.)).rounded(px(10.)).bg(rgba(p().panel)).border_1().border_color(rgb(p().stroke))
-                        .child(div().text_size(px(13.)).font_weight(FontWeight::MEDIUM).child("危险能力"))
-                        .child(div().mt(px(8.)).text_size(px(11.5)).text_color(rgb(p().coral)).child("shell 仅 --allow-shell 开放；GUI 永不直接执行"))),
+                panel()
+                    .child(div().text_size(px(12.)).font_weight(FontWeight::MEDIUM).child("审计"))
+                    .child(div().text_size(px(10.5)).text_color(rgb(p().muted)).child("每次调用写 /events 内存环（最多 2000 条），可选 JSONL：%LOCALAPPDATA%\\ai-tool\\events.jsonl。GUI 不保存历史。"))
+                    .child(div().text_size(px(10.5)).text_color(rgb(p().dim)).child("改权限会重启 serve，正在进行的调用会失败；改动写入 agent.json。")),
             )
-            .child(div().p(px(14.)).rounded(px(10.)).bg(rgba(p().panel)).border_1().border_color(rgb(p().stroke))
-                .child(div().text_size(px(12.)).text_color(rgb(p().muted)).child("P0 只读：不提供权限开关、不重启服务、不保存历史。下一阶段才加入二次确认与审计。")))
     }
-
     fn about(&self) -> impl IntoElement {
         let rows = [
             ("版本", "0.1.0"),
@@ -2633,135 +2414,6 @@ impl Console {
                     )),
             )
     }
-    fn guide(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        div()
-            .absolute()
-            .inset_0()
-            .bg(hsla(0., 0., 0., 0.62))
-            .flex()
-            .items_center()
-            .justify_center()
-            .child(
-                div()
-                    .w(px(520.))
-                    .p(px(22.))
-                    .rounded(px(14.))
-                    .bg(rgb(0x2a2a2a))
-                    .border_1()
-                    .border_color(rgb(0x444444))
-                    .child(
-                        div()
-                            .text_size(px(20.))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .child("欢迎使用 ai-tool console"),
-                    )
-                    .child(
-                        div()
-                            .mt(px(5.))
-                            .text_size(px(11.5))
-                            .text_color(rgb(p().muted))
-                            .child("本机 AI 工具执行面的只读控制台"),
-                    )
-                    .child(
-                        div()
-                            .mt(px(16.))
-                            .flex()
-                            .flex_col()
-                            .gap(px(10.))
-                            .child(guide_step(
-                                "1",
-                                "启动执行器",
-                                "在终端运行 ai-tool serve --bind 127.0.0.1:8766 --no-event-file",
-                            ))
-                            .child(guide_step(
-                                "2",
-                                "查看调用",
-                                "所有 /run 请求会出现在“调用”页，精确到秒。",
-                            ))
-                            .child(guide_step(
-                                "3",
-                                "保持只读",
-                                "P0 不提供写操作；权限开关与审计在下一阶段接入。",
-                            )),
-                    )
-                    .child(
-                        div()
-                            .mt(px(18.))
-                            .flex()
-                            .items_center()
-                            .justify_end()
-                            .gap(px(8.))
-                            .child(
-                                div()
-                                    .id("guide-skip")
-                                    .cursor_pointer()
-                                    .px(px(10.))
-                                    .py(px(6.))
-                                    .rounded(px(6.))
-                                    .text_size(px(11.))
-                                    .text_color(rgb(p().muted))
-                                    .child("跳过")
-                                    .on_click(cx.listener(|this, _event, _window, cx| {
-                                        this.show_guide = false;
-                                        cx.notify();
-                                    })),
-                            )
-                            .child(
-                                div()
-                                    .id("guide-start")
-                                    .cursor_pointer()
-                                    .px(px(12.))
-                                    .py(px(6.))
-                                    .rounded(px(6.))
-                                    .bg(rgb(p().accent))
-                                    .text_size(px(11.))
-                                    .text_color(rgb(0x06202c))
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .child("开始使用")
-                                    .on_click(cx.listener(|this, _event, _window, cx| {
-                                        this.show_guide = false;
-                                        cx.notify();
-                                    })),
-                            ),
-                    ),
-            )
-    }
-}
-
-fn guide_step(n: &'static str, title: &'static str, body: &'static str) -> impl IntoElement {
-    div()
-        .flex()
-        .gap(px(9.))
-        .child(
-            div()
-                .size(px(20.))
-                .rounded(px(10.))
-                .bg(rgb(0x333333))
-                .flex()
-                .items_center()
-                .justify_center()
-                .text_size(px(10.))
-                .text_color(rgb(p().accent))
-                .child(n),
-        )
-        .child(
-            div()
-                .flex()
-                .flex_col()
-                .child(
-                    div()
-                        .text_size(px(11.5))
-                        .font_weight(FontWeight::MEDIUM)
-                        .child(title),
-                )
-                .child(
-                    div()
-                        .mt(px(2.))
-                        .text_size(px(10.5))
-                        .text_color(rgb(p().muted))
-                        .child(body),
-                ),
-        )
 }
 
 impl Render for Console {
@@ -2819,7 +2471,7 @@ impl Render for Console {
             let page = match self.tab {
                 1 => self.features(cx).into_any_element(),
                 2 => self.connection_page(cx).into_any_element(),
-                3 => self.permissions().into_any_element(),
+                3 => self.permissions(cx).into_any_element(),
                 4 => self.settings_view(cx).into_any_element(),
                 _ => self.about().into_any_element(),
             };
@@ -2854,14 +2506,6 @@ fn short_path(path: &str) -> String {
             "…{}",
             chars[chars.len() - 63..].iter().collect::<String>()
         )
-    }
-}
-
-fn display_time(ts: &str) -> String {
-    if ts.len() >= 19 {
-        format!("{} {}", &ts[..10], &ts[11..19])
-    } else {
-        ts.to_string()
     }
 }
 
@@ -3016,7 +2660,7 @@ fn main() {
         .run(|cx| {
         gpui_kit::init(cx);
         if std::env::args().any(|arg| arg == "--fix-firewall") {
-            add_firewall_rule();
+            // Legacy flag from the prototype: nothing to do, the tunnel is outbound.
         }
         gpui_kit::component::theme::Theme::change(
             gpui_kit::component::theme::ThemeMode::Dark,
