@@ -70,8 +70,10 @@ ai-tool agent status|up|down|restart|autostart on|off|status
 
 Owns the lifecycle of `serve` and the tunnel (`ai-tool tunnel`), both children of
 `ai-tool.exe`. `up` is idempotent; `--allow-shell` keeps the existing permission when the
-serve process is already running. `status` prints `serve_pid`, `tunnel`, `autostart`,
-`allow_shell` and the token file path. See `docs/REMOTE.md`.
+serve process is already running. `status` prints `serve` (`online`/`pid`/`addr`),
+`tunnel` (`running`/`pid`/`public`/`name`/`stcp`/`configured`), `autostart`,
+`allow_shell` and the token file path. For `type = "stcp"` proxies `public` stays empty
+and `name` carries the proxy name. See `docs/REMOTE.md`.
 
 ## tunnel
 

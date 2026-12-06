@@ -222,12 +222,17 @@ fn log_file(name: &str) -> PathBuf {
 struct TunnelInfo {
     server: String,
     remote_port: u16,
+    /// Proxy name from `frpc.toml`; a stcp proxy has no public port to show.
+    name: String,
+    stcp: bool,
 }
 
 fn tunnel_info() -> Option<TunnelInfo> {
     let text = fs::read_to_string(frpc_config_path()).ok()?;
     let mut server = String::new();
     let mut port = 0u16;
+    let mut name = String::new();
+    let mut stcp = false;
     for line in text.lines() {
         let line = line.trim();
         if let Some(rest) = line.strip_prefix("serverAddr") {
@@ -245,13 +250,30 @@ fn tunnel_info() -> Option<TunnelInfo> {
                 .parse()
                 .unwrap_or(0);
         }
+        if let Some(rest) = line.strip_prefix("name") {
+            let value = rest.trim_start_matches([' ', '=']).trim().trim_matches('"');
+            if !value.is_empty() && !value.contains('{') {
+                name = value.to_string();
+            }
+        }
+        if let Some(rest) = line.strip_prefix("type") {
+            if rest.trim().trim_matches('"').contains("stcp") {
+                stcp = true;
+            }
+        }
     }
-    if server.is_empty() || port == 0 {
+    if server.is_empty() {
+        return None;
+    }
+    // tcp needs a remote port; stcp is reached through an frps-side visitor instead.
+    if !stcp && port == 0 {
         return None;
     }
     Some(TunnelInfo {
         server,
         remote_port: port,
+        name,
+        stcp,
     })
 }
 
@@ -377,8 +399,10 @@ fn status_json() -> ProcessExit {
     let tunnel = tunnel_info();
     let public = tunnel
         .as_ref()
+        .filter(|t| !t.stcp)
         .map(|t| format!("http://{}:{}", t.server, t.remote_port))
         .unwrap_or_default();
+    let tunnel_name = tunnel.as_ref().map(|t| t.name.clone()).unwrap_or_default();
     let autostart = state.autostart;
     let value = serde_json::json!({
         "ok": true,
@@ -392,6 +416,8 @@ fn status_json() -> ProcessExit {
             "running": frpc_pid.is_some(),
             "pid": frpc_pid,
             "public": public,
+            "name": tunnel_name,
+            "stcp": tunnel.as_ref().map(|t| t.stcp).unwrap_or(false),
             "configured": tunnel.is_some(),
         },
         "token_file": token_path().to_string_lossy(),
