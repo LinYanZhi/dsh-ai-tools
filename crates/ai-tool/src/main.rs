@@ -17,6 +17,7 @@ use ai_tool_files;
 use ai_tool_memory;
 use ai_tool_ocr;
 
+mod agent;
 mod dsh;
 pub(crate) mod proxy;
 
@@ -85,6 +86,7 @@ fn main() -> ProcessExit {
         "proxy" => proxy_command(&args[1..]),
         "shell" => shell_command(&args[1..]),
         "update" => update_command(&args[1..]),
+        "agent" => agent::run(&args[1..]),
         "serve" => serve_command(&args[1..]),
         other => {
             eprintln!("unknown tool: {other}");
