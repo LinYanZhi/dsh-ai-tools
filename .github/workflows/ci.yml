@@ -6,8 +6,12 @@ on:
   pull_request:
 
 jobs:
+  # The crate set is Windows-only (AGENTS.md): win32/UIA code is behind
+  # `cfg(windows)` and the Linux build only ever saw the stubbed-out paths, so an
+  # ubuntu job reported lints that the shipped targets never hit. One Windows job
+  # runs the documented checks instead.
   quality:
-    runs-on: ubuntu-latest
+    runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
       # `dtolnay/rust-toolchain@<version>` only exists as a tag for *some* releases;
@@ -22,14 +26,4 @@ jobs:
       - name: Clippy
         run: cargo clippy --workspace --all-targets -- -D warnings
       - name: Test
-        run: cargo test --workspace
-
-  windows:
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          toolchain: 1.100.1
-      - name: Test Windows tools
         run: cargo test --workspace
