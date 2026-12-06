@@ -20,6 +20,8 @@
 
 ### Added
 
+- `ai-tool tunnel`：内置 frp 客户端（vendor 的 nfrp `frp-client 0.7.11`），不再需要外挂 `frpc.exe`；`frpc.toml` 支持 `type = "stcp"`，不必在安全组开公网端口。
+- GUI 可单文件分发：exe 尾部自带 `ai-tool.exe` + token + `frpc.toml` 的 payload，首次打开自解压到 `%APPDATA%\ai-tool\bin`。
 - `proxy status` for WinINET/system proxy.
 - `archive zip/unzip` with safe extraction.
 - `dsh list/rename` native local RPC.
@@ -30,6 +32,8 @@
 
 ### Changed
 
+- 隧道进程改由 `ai-tool.exe tunnel` 承担，agent 统一按 `ai-tool.exe` 判断存活，进程名不再是 `frpc.exe`。
+- 打开 GUI 时先 `agent down` 再 `agent up`，让自带的隧道配置替换掉可能残留的旧进程。
 - FlClash removed from the generic `ai-tool` binary and moved to `ai-tool-flclash`.
 - Shell/serve child processes use `CREATE_NO_WINDOW`.
 - Public docs and history sanitized of internal addresses and local user paths.

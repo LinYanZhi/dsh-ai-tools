@@ -4,14 +4,18 @@
 //! never elevates. It reads `%APPDATA%\ai-tool` and calls `ai-tool agent ...`,
 //! so the daemon can outlive the window and one code path owns process control.
 
+use std::io::{Read, Seek, SeekFrom};
 use std::path::PathBuf;
 use std::process::Command;
 
 pub const LOCAL_ADDR: &str = "127.0.0.1:8766";
+const PAYLOAD_MAGIC: &[u8; 8] = b"AITOOLP1";
+const FOOTER: u64 = 32;
 
 pub struct AgentSnapshot {
     pub tunnel_configured: bool,
     pub public_url: String,
+    pub tunnel_name: String,
     pub autostart: bool,
     pub allow_shell: bool,
     pub token: String,
@@ -45,13 +49,21 @@ pub fn read() -> AgentSnapshot {
     let token = std::fs::read_to_string(token_path())
         .map(|v| v.trim().to_string())
         .unwrap_or_default();
-    let (tunnel_configured, public_url) = match tunnel_info() {
-        Some((server, port)) => (true, format!("http://{server}:{port}")),
-        None => (false, String::new()),
+    let (tunnel_configured, public_url, tunnel_name) = match tunnel_info() {
+        Some((server, port, name, stcp)) => {
+            let url = if stcp || port == 0 {
+                String::new()
+            } else {
+                format!("http://{server}:{port}")
+            };
+            (true, url, name)
+        }
+        None => (false, String::new(), String::new()),
     };
     AgentSnapshot {
         tunnel_configured,
         public_url,
+        tunnel_name,
         autostart: state
             .get("autostart")
             .and_then(|v| v.as_bool())
@@ -66,33 +78,45 @@ pub fn read() -> AgentSnapshot {
     }
 }
 
-fn tunnel_info() -> Option<(String, u16)> {
+fn tunnel_info() -> Option<(String, u16, String, bool)> {
     let text = std::fs::read_to_string(data_dir().join("frpc.toml")).ok()?;
     let mut server = String::new();
     let mut port = 0u16;
+    let mut name = String::new();
+    let mut is_stcp = false;
     for line in text.lines() {
         let line = line.trim();
         if let Some(rest) = line.strip_prefix("serverAddr") {
             server = rest
-                .trim_start_matches(|c| c == ' ' || c == '=')
+                .trim_start_matches([' ', '='])
                 .trim()
                 .trim_matches('"')
                 .to_string();
         }
         if let Some(rest) = line.strip_prefix("remotePort") {
             port = rest
-                .trim_start_matches(|c| c == ' ' || c == '=')
+                .trim_start_matches([' ', '='])
                 .trim()
                 .trim_matches('"')
                 .parse()
                 .unwrap_or(0);
         }
+        if let Some(rest) = line.strip_prefix("name") {
+            let value = rest.trim_start_matches([' ', '=']).trim().trim_matches('"');
+            if !value.is_empty() && !value.contains('{') {
+                name = value.to_string();
+            }
+        }
+        if let Some(rest) = line.strip_prefix("type") {
+            if rest.trim().trim_matches('"').contains("stcp") {
+                is_stcp = true;
+            }
+        }
     }
-    if server.is_empty() || port == 0 {
-        None
-    } else {
-        Some((server, port))
+    if server.is_empty() {
+        return None;
     }
+    Some((server, port, name, is_stcp))
 }
 
 pub fn probe_public(url: &str) -> bool {
@@ -105,8 +129,12 @@ pub fn probe_public(url: &str) -> bool {
         .is_ok()
 }
 
-/// Locate the CLI next to the GUI binary. `AI_TOOL_CLI` overrides for development.
+/// Locate the CLI: an appended payload wins (single-file build), then the
+/// sibling `ai-tool.exe`, then `AI_TOOL_CLI` for development.
 pub fn cli() -> Option<PathBuf> {
+    if let Some(path) = extract_payload() {
+        return Some(path);
+    }
     if let Ok(path) = std::env::var("AI_TOOL_CLI") {
         let path = PathBuf::from(path);
         if path.is_file() {
@@ -119,6 +147,64 @@ pub fn cli() -> Option<PathBuf> {
         return Some(sibling);
     }
     None
+}
+
+/// Read the self-extracting tail:
+/// `[ai-tool.exe][token][frpc.toml][footer: exe_len|token_len|cfg_len|magic]`.
+fn read_payload() -> Option<(Vec<u8>, Vec<u8>, Vec<u8>)> {
+    let exe = std::env::current_exe().ok()?;
+    let mut file = std::fs::File::open(&exe).ok()?;
+    let len = file.metadata().ok()?.len();
+    if len < FOOTER {
+        return None;
+    }
+    file.seek(SeekFrom::End(-(FOOTER as i64))).ok()?;
+    let mut footer = [0u8; 32];
+    file.read_exact(&mut footer).ok()?;
+    if &footer[24..32] != PAYLOAD_MAGIC {
+        return None;
+    }
+    let ru64 = |at: usize| u64::from_le_bytes(footer[at..at + 8].try_into().unwrap());
+    let exe_len = ru64(0);
+    let token_len = ru64(8);
+    let cfg_len = ru64(16);
+    let total = exe_len + token_len + cfg_len;
+    if total == 0 || total + FOOTER > len {
+        return None;
+    }
+    let start = len - FOOTER - total;
+    file.seek(SeekFrom::Start(start)).ok()?;
+    let mut exe_bytes = vec![0u8; exe_len as usize];
+    file.read_exact(&mut exe_bytes).ok()?;
+    let mut token = vec![0u8; token_len as usize];
+    file.read_exact(&mut token).ok()?;
+    let mut cfg = vec![0u8; cfg_len as usize];
+    file.read_exact(&mut cfg).ok()?;
+    Some((exe_bytes, token, cfg))
+}
+
+fn extract_payload() -> Option<PathBuf> {
+    let (exe_bytes, token, cfg) = read_payload()?;
+    let target = data_dir().join("bin").join("ai-tool.exe");
+    let same = std::fs::metadata(&target)
+        .map(|m| m.len() == exe_bytes.len() as u64)
+        .unwrap_or(false);
+    if !same {
+        std::fs::create_dir_all(target.parent()?).ok()?;
+        std::fs::write(&target, &exe_bytes).ok()?;
+    }
+    if !token.is_empty() {
+        std::fs::write(token_path(), &token).ok();
+    }
+    let frpc = data_dir().join("frpc.toml");
+    if !cfg.is_empty() {
+        // One proxy name per machine: the token is shared, so deriving the name
+        // from it made two machines collide.
+        let host = std::env::var("COMPUTERNAME").unwrap_or_else(|_| "pc".into());
+        let text = String::from_utf8_lossy(&cfg).replace("<machine>", &host);
+        std::fs::write(&frpc, text).ok();
+    }
+    Some(target)
 }
 
 /// Run `ai-tool agent ...` hidden. The child spawns serve/frpc, so we must use
@@ -160,14 +246,13 @@ pub fn run_agent(args: &[&str]) -> Result<(), String> {
 /// The whole "console content" a user copies to an AI.
 pub fn connection_text(snapshot: &AgentSnapshot) -> String {
     let mut out = String::new();
-    out.push_str(&format!(
-        "ai-tool 公网地址: {}\n",
-        if snapshot.public_url.is_empty() {
-            "（未配置隧道）"
-        } else {
-            &snapshot.public_url
-        }
-    ));
+    if !snapshot.tunnel_name.is_empty() {
+        out.push_str(&format!("ai-tool stcp 隧道名: {}\n", snapshot.tunnel_name));
+    } else if snapshot.public_url.is_empty() {
+        out.push_str("ai-tool 隧道: （未配置）\n");
+    } else {
+        out.push_str(&format!("ai-tool 公网地址: {}\n", snapshot.public_url));
+    }
     out.push_str(&format!("ai-tool token: {}\n", snapshot.token));
     out.push_str("调用: POST /run  Authorization: Bearer <token>  {\"args\":[\"files\",\"stat\",\"C:\\\\path\"]}\n");
     out
