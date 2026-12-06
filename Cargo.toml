@@ -11,6 +11,7 @@ members = [
     "crates/tool-archive",
     "crates/ai-tool-events",
     "crates/ai-tool-gui",
+    "crates/frp-client",
     "crates/ai-tool-flclash",
     "crates/ai-tool-setup",
     "crates/ai-tool",
