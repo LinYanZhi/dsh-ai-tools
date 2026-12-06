@@ -6,16 +6,9 @@ use std::path::PathBuf;
 use std::process::Command;
 use std::process::ExitCode as ProcessExit;
 
-use ai_tool_archive;
-use ai_tool_browser;
 use ai_tool_core::{
     json_string, usage, ExitCode, ARCHIVE, BROWSER, DESKTOP, DOWNLOAD, FILES, MEMORY, OCR, VERSION,
 };
-use ai_tool_desktop;
-use ai_tool_download;
-use ai_tool_files;
-use ai_tool_memory;
-use ai_tool_ocr;
 
 mod agent;
 mod dsh;
@@ -87,6 +80,7 @@ fn main() -> ProcessExit {
         "shell" => shell_command(&args[1..]),
         "update" => update_command(&args[1..]),
         "agent" => agent::run(&args[1..]),
+        "tunnel" => agent::tunnel_run(&args[1..]),
         "serve" => serve_command(&args[1..]),
         other => {
             eprintln!("unknown tool: {other}");

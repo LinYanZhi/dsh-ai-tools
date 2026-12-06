@@ -10,6 +10,7 @@ path = "src/main.rs"
 
 [dependencies]
 ai-tool-core = { path = "../core" }
+frp-client = { path = "../frp-client" }
 ai-tool-files = { path = "../tool-files" }
 ai-tool-download = { path = "../tool-download" }
 ai-tool-memory = { path = "../tool-memory" }

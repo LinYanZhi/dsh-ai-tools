@@ -61,3 +61,25 @@ ai-tool serve --bind 127.0.0.1:8766 --token-file <file> [--allow-shell] [--no-ev
 - `GET /events` — current-session in-memory call ring, max 2,000.
 - `POST /run` — bearer token + allowlist.
 - `--no-event-file` disables the optional JSONL audit file; the GUI still reads only the memory ring.
+
+## agent
+
+```text
+ai-tool agent status|up|down|restart|autostart on|off|status
+```
+
+Owns the lifecycle of `serve` and the tunnel (`ai-tool tunnel`), both children of
+`ai-tool.exe`. `up` is idempotent; `--allow-shell` keeps the existing permission when the
+serve process is already running. `status` prints `serve_pid`, `tunnel`, `autostart`,
+`allow_shell` and the token file path. See `docs/REMOTE.md`.
+
+## tunnel
+
+```text
+ai-tool tunnel
+```
+
+Hidden entry point, started by `agent` and not meant to be run by hand: reads
+`%APPDATA%\ai-tool\frpc.toml` and runs the vendored frp client in-process
+(`docs/decisions/0007-vendor-frp-client.md`). Exit code `2` when the config is missing or
+the client fails to start; the process then stays alive for the lifetime of the tunnel.

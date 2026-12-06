@@ -1,6 +1,7 @@
 //! ai-tool-setup: one-click install for a new Windows machine.
 //!
-//! Copies ai-tool.exe + ai-tool-gui.exe (+ frpc.exe when present), generates the
+//! Copies ai-tool.exe + ai-tool-gui.exe (frpc.exe only when an old install dir still
+//! has one: the tunnel now runs inside ai-tool.exe, see decisions/0007), generates the
 //! serve token, writes `%APPDATA%\ai-tool\frpc.toml`, starts the agent and
 //! registers logon autostart. It never hides itself from the user, never evades
 //! AV, never steals credentials and never opens an unrestricted shell.

@@ -90,13 +90,11 @@ fn read_token() -> String {
 }
 
 fn service_pid() -> Option<u32> {
-    let mut stream = TcpStream::connect_timeout(
-        &LOCAL_ADDR.parse().ok()?,
-        Duration::from_millis(500),
-    )
-    .ok()?;
+    let mut stream =
+        TcpStream::connect_timeout(&LOCAL_ADDR.parse().ok()?, Duration::from_millis(500)).ok()?;
     let _ = stream.set_read_timeout(Some(Duration::from_millis(800)));
-    let request = format!("GET /health HTTP/1.1\r\nHost: {LOCAL_ADDR}\r\nConnection: close\r\n\r\n");
+    let request =
+        format!("GET /health HTTP/1.1\r\nHost: {LOCAL_ADDR}\r\nConnection: close\r\n\r\n");
     stream.write_all(request.as_bytes()).ok()?;
     let mut body = String::new();
     stream.read_to_string(&mut body).ok()?;
@@ -117,8 +115,14 @@ fn load_state() -> State {
     let text = fs::read_to_string(state_path()).unwrap_or_default();
     let value: serde_json::Value = serde_json::from_str(&text).unwrap_or_default();
     State {
-        serve_pid: value.get("serve_pid").and_then(|v| v.as_u64()).map(|v| v as u32),
-        frpc_pid: value.get("frpc_pid").and_then(|v| v.as_u64()).map(|v| v as u32),
+        serve_pid: value
+            .get("serve_pid")
+            .and_then(|v| v.as_u64())
+            .map(|v| v as u32),
+        frpc_pid: value
+            .get("frpc_pid")
+            .and_then(|v| v.as_u64())
+            .map(|v| v as u32),
         allow_shell: value
             .get("allow_shell")
             .and_then(|v| v.as_bool())
@@ -215,21 +219,6 @@ fn log_file(name: &str) -> PathBuf {
     dir.join(name)
 }
 
-fn find_frpc() -> Option<PathBuf> {
-    let exe = cli_exe().ok()?;
-    let dir = exe.parent()?;
-    for candidate in [
-        dir.join("frpc.exe"),
-        dir.join("frpc").join("frpc.exe"),
-        data_dir().join("frpc.exe"),
-    ] {
-        if candidate.is_file() {
-            return Some(candidate);
-        }
-    }
-    None
-}
-
 struct TunnelInfo {
     server: String,
     remote_port: u16,
@@ -243,14 +232,14 @@ fn tunnel_info() -> Option<TunnelInfo> {
         let line = line.trim();
         if let Some(rest) = line.strip_prefix("serverAddr") {
             server = rest
-                .trim_start_matches(|c| c == ' ' || c == '=')
+                .trim_start_matches([' ', '='])
                 .trim()
                 .trim_matches('"')
                 .to_string();
         }
         if let Some(rest) = line.strip_prefix("remotePort") {
             port = rest
-                .trim_start_matches(|c| c == ' ' || c == '=')
+                .trim_start_matches([' ', '='])
                 .trim()
                 .trim_matches('"')
                 .parse()
@@ -297,33 +286,28 @@ fn start_serve(allow_shell: bool) -> Result<u32, String> {
 }
 
 fn start_tunnel() -> Result<Option<u32>, String> {
-    let Some(frpc) = find_frpc() else {
-        return Ok(None);
-    };
     let config = frpc_config_path();
     if !config.is_file() {
         return Ok(None);
     }
     if let Some(pid) = load_state().frpc_pid {
-        if process_alive(pid, "frpc.exe") {
+        if process_alive(pid, "ai-tool.exe") {
             return Ok(Some(pid));
         }
     }
-    let log = log_file("frpc.log");
-    let mut command = Command::new(frpc);
-    command
-        .arg("-c")
-        .arg(&config)
-        .stdout(Stdio::from(
-            fs::OpenOptions::new()
-                .create(true)
-                .append(true)
-                .open(&log)
-                .map_err(|e| format!("log: {e}"))?,
-        ))
-        .stderr(Stdio::null());
+    let exe = std::env::current_exe().map_err(|e| format!("exe: {e}"))?;
+    let log = log_file("tunnel.log");
+    let mut command = Command::new(exe);
+    command.arg("tunnel").stdout(Stdio::from(
+        fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&log)
+            .map_err(|e| format!("log: {e}"))?,
+    ));
+    command.stderr(Stdio::null());
     detach_stdio_inheritance();
-    let child = spawn_hidden(&mut command).map_err(|e| format!("spawn frpc: {e}"))?;
+    let child = spawn_hidden(&mut command).map_err(|e| format!("spawn tunnel: {e}"))?;
     let pid = child.id();
     drop(child);
     Ok(Some(pid))
@@ -359,8 +343,8 @@ fn command_down() -> ProcessExit {
     let mut state = load_state();
     let mut stopped = Vec::new();
     if let Some(pid) = state.frpc_pid {
-        if kill(pid, "frpc.exe") {
-            stopped.push(format!("frpc:{pid}"));
+        if kill(pid, "ai-tool.exe") {
+            stopped.push(format!("tunnel:{pid}"));
         }
     }
     let serve = service_pid().or(state.serve_pid);
@@ -387,7 +371,9 @@ fn status_json() -> ProcessExit {
     let token = read_token();
     let serve_pid = service_pid();
     let state = load_state();
-    let frpc_pid = state.frpc_pid.filter(|pid| process_alive(*pid, "frpc.exe"));
+    let frpc_pid = state
+        .frpc_pid
+        .filter(|pid| process_alive(*pid, "ai-tool.exe"));
     let tunnel = tunnel_info();
     let public = tunnel
         .as_ref()
@@ -497,13 +483,34 @@ fn command_autostart(args: &[String]) -> ProcessExit {
         _ => {
             println!(
                 "{{\"ok\":true,\"tool\":\"agent.autostart\",\"state\":{},\"script\":{}}}",
-                if autostart_enabled() { "\"on\"" } else { "\"off\"" },
+                if autostart_enabled() {
+                    "\"on\""
+                } else {
+                    "\"off\""
+                },
                 ai_tool_core::json_string(&autostart_path().to_string_lossy())
             );
             ProcessExit::SUCCESS
         }
     }
 }
+/// Hidden entry for the detached tunnel process: `ai-tool tunnel` keeps the
+/// in-process frp client alive for as long as the process runs.
+pub fn tunnel_run(_args: &[String]) -> ProcessExit {
+    let config = frpc_config_path();
+    if !config.is_file() {
+        eprintln!("tunnel: missing {}", config.display());
+        return ProcessExit::from(2);
+    }
+    if let Err(error) = frp_client::start(config) {
+        eprintln!("tunnel: {error}");
+        return ProcessExit::from(2);
+    }
+    loop {
+        std::thread::sleep(Duration::from_secs(3600));
+    }
+}
+
 pub fn run(args: &[String]) -> ProcessExit {
     let sub = args.first().map(String::as_str).unwrap_or("status");
     match sub {
