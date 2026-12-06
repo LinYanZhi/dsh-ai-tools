@@ -92,17 +92,17 @@ ai-tool update --url https://example.com/ai-tool.exe --sha256 <hash>
 - [安全边界](SECURITY.md)
 - [变更记录](CHANGELOG.md)
 
-## GUI
+## GUI 与远程接入
 
 ```powershell
-# 终端 1：内存模式执行器（不写事件文件）
-ai-tool serve --bind 127.0.0.1:8766 --token-file <token-file> --no-event-file
-
-# 终端 2：单文件控制台
-.\ai-tool-gui.exe
+ai-tool agent up         # 启动 serve + 公网隧道（幂等）
+ai-tool-gui.exe          # 打开控制台：状态 / 连接信息 / 启停 / 权限
 ```
 
-GUI 是 GPUI native 单文件；关闭即清空本次会话数据，不保存历史。当前 P0 只读，需要 `serve` 在运行。
+- 「连接」页可以直接**复制地址 + token** 给 AI；等价于以前从黑窗口里抄的内容。
+- 关闭 GUI 不会停止 serve/隧道；`agent up` 由登录自启脚本在后台拉起（无窗口、无管理员权限）。
+- 首次安装：`ai-tool-setup install --yes --remote-port 7018 --frpc-config .\frpc.base.toml`。
+- 细节与安全边界：[远程接入](docs/REMOTE.md)。
 
 ## 安全
 

@@ -1,84 +1,56 @@
 # AI-tool GUI
 
-Native GPUI console. Read-only P0; it never executes a command itself.
+原生 GPUI 控制台：看状态、复制接入信息、启停 agent、切换 shell 权限。它不托管
+`serve`/`frpc` 的进程生命周期（见 `docs/decisions/0006-agent-owned-daemon.md`），
+状态来自 `%APPDATA%\ai-tool` 下的文件与 `GET /health`。
 
-## Pages and data
+## 页面
 
-Top navigation: 概览 / 功能 / 调用 / 连接 / 权限 / 关于.
-
-The window uses a custom dark title row: product mark on the left, pin
-control next to the native minimize / maximize / close buttons on the right.
-Pinning calls `SetWindowPos(HWND_TOPMOST)` on the real Win32 HWND.
+顶部导航：概览 / 工具目录 / 连接 / 权限 / 设置 / 关于。
 
 ### 概览
 
-- Total calls, success rate, average duration, denied count.
-- Recent calls from the in-memory `/events` ring.
-- serve online/offline and current session only.
+- 调用数、成功率、P50/P95、拒绝数、平均耗时（本次 serve 会话）。
+- 最近 30 次耗时条（红 = 拒绝/失败）。
+- 调用表：时间 / 工具 / 参数 / 状态 / 耗时；点击行看右侧详情与时间线。
 
-### 功能
+### 工具目录
 
-Every tool as a card:
-
-```text
-name
-kind: read / write / danger / adapter
-subcommands
-one runnable example
-```
-
-This is the discoverability page; it is static metadata, not a call log.
-Click a card to copy its example command to the clipboard.
-
-### 调用
-
-One row per `POST /run`:
-
-```text
-time        2026-12-06 02:02:46  (local, second precision)
-tool        proxy
-args        proxy status         (tokens/passwords redacted)
-status      成功 / 拒绝 / 失败
-duration    milliseconds
-exit code   process exit code
-error class denied / child_failed / spawn_failed
-```
-
-Clicking a row opens the detail below the table.
-
-### 权限
-
-- serve allowlist.
-- Dangerous capabilities: shell, desktop/browser, update, dsh rename.
-- Read-only notice: switches are deliberately absent in P0.
+每个工具一张卡片：名称、类型（只读/写入/高危/适配器）、子命令、示例。
+点击卡片复制示例命令。
 
 ### 连接
 
-- serve endpoint `127.0.0.1:8766`.
-- Local IP and listen mode.
-- Auth/events mode.
-- Remote entry placeholder (frpc / deployment package).
-- Explicit note that GUI never holds the token.
+把「以前黑窗口里要抄的内容」搬到界面：
+
+- **AI 接入信息**：公网地址、token（显示/复制）、**复制连接信息**（地址 + token）。
+- **运行状态**：serve 在线/PID、隧道连通、自启、shell 权限、数据目录。
+- **操作**：启动 / 重启 / 停止 / 安装或取消自启。
+- 页脚：本机地址与 token 文件路径。
+
+「未连通（查安全组/端口）」表示 frpc 已连上 frps，但公网端口还没放行。
+
+### 权限
+
+- 白名单（固定策略，不随 GUI 改变）。
+- `shell` 开关：两步确认后重启 serve 生效，并写入 `agent.json`。
+- 审计说明：`/events` 内存环 + 可选 JSONL。
+
+### 设置
+
+刷新间隔、动效/透明背景、窗口尺寸与位置、事件文件路径。
 
 ### 关于
 
-- Workspace version.
-- Repository URL with an "打开 GitHub" action.
-- MIT license with a "MIT 许可证" action.
-- Runtime: GPUI + GPUI Kit.
-- Toolchain, platform, data mode and license.
-- Design reference: Argus 0.7.0, design tokens only; no AGPL code copied.
+版本、仓库、运行时、数据位置、设计参考（Argus 0.7.0 的 design tokens，不复制 AGPL 代码）。
 
-### 引导与置顶
-
-- First launch shows a three-step guide (serve, calls, read-only).
-- Header "置顶" toggles Windows `HWND_TOPMOST`; it is a window-level toggle, not a persistence setting.
-
-## Data source
+## 数据来源
 
 ```text
-ai-tool serve --no-event-file
-  GET /events -> current in-memory ring (max 2,000)
+ai-tool agent status         serve / 隧道 / 自启 / 权限
+GET  /events                 本次会话调用环（最多 2000）
+GET  /health                 pid 与延迟
+%APPDATA%\ai-tool\frpc.toml  公网地址（serverAddr + remotePort）
 ```
 
-The GUI polls every 0.9 s. No SQLite, no history file, no WebView.
+GUI 每 0.9 s 拉一次事件与健康状态，每 5 个周期探测一次公网 `/health`。

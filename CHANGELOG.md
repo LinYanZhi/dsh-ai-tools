@@ -1,4 +1,20 @@
 # Changelog
+## 0.1.0 (2026-12-06)
+
+### Added
+
+- `ai-tool agent up|down|restart|status|autostart`：托管 serve + frpc，登录自启（隐藏窗口、无管理员权限）。
+- GUI「连接」页：复制公网地址 + token、启停、安装自启、两步确认开放 shell。
+- `ai-tool-setup install`：一键拷 GUI/frpc、写 `frpc.toml`、启动 agent、装自启。
+
+### Changed
+
+- `serve` 默认只绑 127.0.0.1；远程走 frpc 出站隧道，不再靠防火墙放行。
+- GUI 不再持有 serve 子进程，关闭窗口不会断开远端控制。
+
+### Removed
+
+- GUI 内的 firewall/netsh、自提权、写死的开发机路径与 4 个遗留页面。
 
 ## [Unreleased]
 

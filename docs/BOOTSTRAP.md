@@ -95,8 +95,8 @@ The target initiates outbound TLS only; no inbound port.
 - [x] `ai-tool-setup plan`
 - [x] `ai-tool-setup preflight`
 - [x] `ai-tool serve` (token-authenticated, allowlisted subcommands)
-- [x] `ai-tool-setup install` (sandbox: copy + token + start serve)
-- [ ] service mode
+- [x] `ai-tool-setup install` (copy exes + token + frpc.toml + agent up + logon autostart)
+- [ ] service mode (not needed: logon autostart + loopback serve)
 - [ ] relay enrollment
 - [ ] updater/uninstaller
 - [ ] code signing
