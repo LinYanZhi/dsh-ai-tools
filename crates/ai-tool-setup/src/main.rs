@@ -194,7 +194,7 @@ fn install(args: &[String]) -> ExitCode {
     let data = data_dir();
     let remote_port: u16 = arg_value(args, "--remote-port")
         .and_then(|v| v.parse().ok())
-        .unwrap_or(7018);
+        .unwrap_or(7200);
     let allow_shell = args.iter().any(|v| v == "--allow-shell");
     let keep_token = args.iter().any(|v| v == "--keep-token");
     let no_start = args.iter().any(|v| v == "--no-start");
