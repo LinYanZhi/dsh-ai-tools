@@ -10,8 +10,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@1.100.1
+      # `dtolnay/rust-toolchain@<version>` only exists as a tag for *some* releases;
+      # `@1.100.1` does not resolve and the whole job dies at setup. Pin through
+      # the stable ref + `toolchain:` input instead.
+      - uses: dtolnay/rust-toolchain@stable
         with:
+          toolchain: 1.100.1
           components: rustfmt, clippy
       - name: Format
         run: cargo fmt --all -- --check
@@ -24,6 +28,8 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@1.100.1
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: 1.100.1
       - name: Test Windows tools
         run: cargo test --workspace
