@@ -426,12 +426,19 @@ fn serve_command(args: &[String]) -> ProcessExit {
     );
     for stream in listener.incoming() {
         match stream {
-            Ok(mut stream) => {
-                let _ = stream.set_read_timeout(Some(std::time::Duration::from_secs(30)));
-                let _ = stream.set_write_timeout(Some(std::time::Duration::from_secs(30)));
-                let response =
-                    handle_http(&mut stream, &token, allow_shell, persist_events, &events);
-                let _ = write_http(&mut stream, &response);
+            Ok(stream) => {
+                // One connection per thread: a long-running /run must never block
+                // /health, /events or a second control request.
+                let token = token.clone();
+                let events = events.clone();
+                std::thread::spawn(move || {
+                    let mut stream = stream;
+                    let _ = stream.set_read_timeout(Some(std::time::Duration::from_secs(30)));
+                    let _ = stream.set_write_timeout(Some(std::time::Duration::from_secs(30)));
+                    let response =
+                        handle_http(&mut stream, &token, allow_shell, persist_events, &events);
+                    let _ = write_http(&mut stream, &response);
+                });
             }
             Err(_) => continue,
         }

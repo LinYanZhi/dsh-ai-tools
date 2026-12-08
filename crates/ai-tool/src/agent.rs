@@ -446,8 +446,51 @@ fn autostart_path() -> PathBuf {
     startup_dir().join("ai-tool-agent.vbs")
 }
 
+const RUN_KEY: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
+const RUN_VALUE: &str = "ai-tool-agent";
+
+fn run_key_installed() -> bool {
+    let mut command = Command::new("reg.exe");
+    command.args(["query", RUN_KEY, "/v", RUN_VALUE]);
+    hide(&mut command);
+    command
+        .output()
+        .map(|out| out.status.success())
+        .unwrap_or(false)
+}
+
+fn install_run_key(exe: &Path) -> Result<(), String> {
+    let command_line = format!("{} agent up", vbs_quote(&exe.to_string_lossy()));
+    let mut command = Command::new("reg.exe");
+    command.args([
+        "add",
+        RUN_KEY,
+        "/v",
+        RUN_VALUE,
+        "/t",
+        "REG_SZ",
+        "/d",
+        &command_line,
+        "/f",
+    ]);
+    hide(&mut command);
+    let out = command.output().map_err(|e| format!("reg add: {e}"))?;
+    if out.status.success() {
+        Ok(())
+    } else {
+        Err(String::from_utf8_lossy(&out.stderr).trim().to_string())
+    }
+}
+
+fn remove_run_key() {
+    let mut command = Command::new("reg.exe");
+    command.args(["delete", RUN_KEY, "/v", RUN_VALUE, "/f"]);
+    hide(&mut command);
+    let _ = command.output();
+}
+
 fn autostart_enabled() -> bool {
-    autostart_path().is_file()
+    autostart_path().is_file() || run_key_installed()
 }
 
 fn vbs_quote(value: &str) -> String {
@@ -485,8 +528,13 @@ fn command_autostart(args: &[String]) -> ProcessExit {
             let vbs = match write_autostart_vbs(&exe) {
                 Ok(v) => v,
                 Err(error) => {
-                    eprintln!("write autostart script: {error}");
-                    return ProcessExit::from(1);
+                    // Some locked-down Windows profiles deny writing to the
+                    // Startup folder. Fall back to the per-user Run key.
+                    if let Err(key_error) = install_run_key(&exe) {
+                        eprintln!("autostart failed: startup={error}; run_key={key_error}");
+                        return ProcessExit::from(1);
+                    }
+                    autostart_path()
                 }
             };
             let mut state = load_state();
@@ -500,6 +548,7 @@ fn command_autostart(args: &[String]) -> ProcessExit {
         }
         "off" => {
             let _ = fs::remove_file(autostart_path());
+            remove_run_key();
             let mut state = load_state();
             state.autostart = false;
             save_state(&state);
