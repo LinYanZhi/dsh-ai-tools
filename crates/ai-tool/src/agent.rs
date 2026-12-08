@@ -279,7 +279,15 @@ fn tunnel_info() -> Option<TunnelInfo> {
 
 fn start_serve(allow_shell: bool) -> Result<u32, String> {
     if let Some(pid) = service_pid() {
-        return Ok(pid);
+        let state = load_state();
+        if !allow_shell || state.allow_shell {
+            return Ok(pid);
+        }
+        // The running process was started without shell. `agent up --allow-shell`
+        // used to report success without changing the live permission, so restart
+        // our own serve process before starting it again.
+        let _ = command_down();
+        std::thread::sleep(Duration::from_millis(600));
     }
     ensure_token().map_err(|e| format!("token: {e}"))?;
     let exe = cli_exe().map_err(|e| format!("current_exe: {e}"))?;
